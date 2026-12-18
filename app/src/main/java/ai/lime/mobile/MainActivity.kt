@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var modelSha256: EditText
     private lateinit var modelStatus: TextView
     private lateinit var downloadModelButton: Button
+    private lateinit var approvalList: LinearLayout
 
     companion object {
         private const val REQUEST_IMPORT_TEXT = 101
@@ -195,6 +196,30 @@ class MainActivity : Activity() {
         }, matchWrap())
 
         root.addView(TextView(this).apply {
+            text = "مركز الموافقات"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 14, 0, 4)
+        }, matchWrap())
+
+        root.addView(TextView(this).apply {
+            text = "الموافقة تسجل إذنك فقط؛ لن يُنفّذ أي إجراء حتى يُربط منفّذ آمن للأدوات."
+            textSize = 12f
+            setTextColor(0xFF77551A.toInt())
+        }, matchWrap())
+
+        root.addView(Button(this).apply {
+            text = "تحديث طلبات الموافقة"
+            setOnClickListener { refreshApprovalCenter() }
+        }, matchWrap())
+
+        approvalList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        root.addView(approvalList, matchWrap())
+        refreshApprovalCenter()
+
+        root.addView(TextView(this).apply {
             text = "تعليماتك وقيودك"
             textSize = 18f
             setTypeface(null, Typeface.BOLD)
@@ -225,6 +250,65 @@ class MainActivity : Activity() {
             addView(root)
         }
         setContentView(pageScroll)
+    }
+
+    private fun refreshApprovalCenter() {
+        if (!::approvalList.isInitialized) return
+        approvalList.removeAllViews()
+        val requests = database.pendingApprovals()
+        if (requests.isEmpty()) {
+            approvalList.addView(TextView(this).apply {
+                text = "لا توجد طلبات موافقة معلّقة."
+                textSize = 13f
+                setPadding(8, 8, 8, 8)
+            }, matchWrap())
+            return
+        }
+
+        requests.forEach { request ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(12, 10, 12, 10)
+                setBackgroundColor(0xFFEAF1EC.toInt())
+            }
+            card.addView(TextView(this).apply {
+                text = "طلب #${request.id}: ${request.title}"
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+            }, matchWrap())
+            card.addView(TextView(this).apply {
+                text = request.details
+                textSize = 12f
+                setPadding(0, 6, 0, 8)
+            }, matchWrap())
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            actions.addView(Button(this).apply {
+                text = "موافقة"
+                setOnClickListener {
+                    if (database.decideApproval(request.id, true)) {
+                        database.recordAction("تسجيل موافقة #${request.id}", "APPROVED_NOT_EXECUTED")
+                        appendConversation("النظام: سُجلت موافقتك على الطلب #${request.id}، لكن لم يُنفّذ الإجراء لأن منفّذ الأدوات غير مربوط بعد.\\n\\n")
+                        refreshApprovalCenter()
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            actions.addView(Button(this).apply {
+                text = "رفض"
+                setOnClickListener {
+                    if (database.decideApproval(request.id, false)) {
+                        appendConversation("النظام: تم رفض الطلب #${request.id}.\\n\\n")
+                        refreshApprovalCenter()
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            card.addView(actions, matchWrap())
+            val params = matchWrap().apply {
+                bottomMargin = (8 * resources.displayMetrics.density).toInt()
+            }
+            approvalList.addView(card, params)
+        }
     }
 
     private fun downloadLocalModel() {
