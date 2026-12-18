@@ -595,7 +595,7 @@ class MainActivity : Activity() {
         }
         generating = true
         sendMessageButton.isEnabled = false
-        val recentHistory = conversation.text.toString().takeLast(6000)
+        val recentHistory = conversation.text.toString().takeLast(3000)
         conversation.append("أنت: $userMessage\n\nLIME AI: ")
         addChatBubble("أنت", userMessage, true)
         activeAssistantBubble = addChatBubble("LIME AI", "", false)
@@ -638,8 +638,8 @@ class MainActivity : Activity() {
                     }
                 } else {
                     val memories = withContext(Dispatchers.IO) {
-                        database.searchKnowledge(userMessage, 5).map { entry ->
-                            MemoryExcerpt(entry.title, entry.body.take(1200), entry.source)
+                        database.searchKnowledge(userMessage, 3).map { entry ->
+                            MemoryExcerpt(entry.title, entry.body.take(700), entry.source)
                         }
                     }
                     val prompt = PromptComposer.compose(
