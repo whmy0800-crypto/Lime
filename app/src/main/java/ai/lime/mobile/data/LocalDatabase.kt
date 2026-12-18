@@ -188,7 +188,10 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(
     }
 
     fun countKnowledge(): Int {
-        readableDatabase.rawQuery("SELECT COUNT(*) FROM knowledge", null).use { cursor ->
+        readableDatabase.rawQuery(
+            "SELECT (SELECT COUNT(*) FROM knowledge) + (SELECT COUNT(*) FROM source_catalog)",
+            null
+        ).use { cursor ->
             return if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
     }
