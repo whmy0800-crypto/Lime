@@ -15,7 +15,11 @@
 #endif
 
 static inline int ai_should_log(int prio) {
+#if __ANDROID_API__ >= 30
     return __android_log_is_loggable(prio, LOG_TAG, LOG_MIN_LEVEL);
+#else
+    return prio >= LOG_MIN_LEVEL;
+#endif
 }
 #if LOG_MIN_LEVEL <= ANDROID_LOG_VERBOSE
 #define LOGv(...) do { if (ai_should_log(ANDROID_LOG_VERBOSE)) __android_log_print(ANDROID_LOG_VERBOSE, LOG_TAG, __VA_ARGS__); } while (0)
