@@ -110,7 +110,24 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(
                 )
             }
         }
-        return entries
+        readableDatabase.rawQuery(
+            """SELECT id, title, body, canonical_url, fetched_at
+               FROM source_catalog
+               WHERE title LIKE ? OR body LIKE ? OR canonical_url LIKE ?
+               ORDER BY fetched_at DESC LIMIT ?""".trimIndent(),
+            arrayOf(pattern, pattern, pattern, limit.coerceIn(1, 100).toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                entries += KnowledgeEntry(
+                    id = -cursor.getLong(0),
+                    title = cursor.getString(1),
+                    body = cursor.getString(2),
+                    source = cursor.getString(3),
+                    createdAt = cursor.getLong(4)
+                )
+            }
+        }
+        return entries.sortedByDescending { it.createdAt }.take(limit.coerceIn(1, 100))
     }
 
     fun createApproval(title: String, details: String): Long {
