@@ -295,6 +295,7 @@ class MainActivity : Activity() {
             }
             sourceStatus.text = when (result.status) {
                 IngestionStatus.STORED -> "تم حفظ المصدر في المكتبة: " + result.canonicalUrl
+                IngestionStatus.UPDATED -> "تم تحديث محتوى المصدر وتاريخ التحقق."
                 IngestionStatus.DUPLICATE_URL -> "هذا الرابط محفوظ مسبقاً."
                 IngestionStatus.DUPLICATE_CONTENT -> "محتوى الصفحة موجود مسبقاً من مصدر آخر."
                 IngestionStatus.REJECTED -> "لم يُحفظ المصدر: " + result.reason
