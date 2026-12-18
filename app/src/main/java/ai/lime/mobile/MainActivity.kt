@@ -22,6 +22,10 @@ class MainActivity : Activity() {
     private lateinit var conversation: TextView
     private lateinit var instructions: EditText
     private lateinit var knowledgeQuery: EditText
+    private lateinit var modelUrl: EditText
+    private lateinit var modelSha256: EditText
+    private lateinit var modelStatus: TextView
+    private lateinit var downloadModelButton: Button
 
     companion object {
         private const val REQUEST_IMPORT_TEXT = 101
@@ -66,6 +70,40 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFFFFF0D2.toInt())
         }
         root.addView(status, matchWrap())
+
+        root.addView(TextView(this).apply {
+            text = "مدير النماذج المحلية"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 14, 0, 6)
+        }, matchWrap())
+
+        modelStatus = TextView(this).apply {
+            textSize = 13f
+            setPadding(10, 8, 10, 8)
+            text = prefs.getString("model_status", "لم يتم تنزيل نموذج محلي بعد.") ?: ""
+        }
+        root.addView(modelStatus, matchWrap())
+
+        modelUrl = EditText(this).apply {
+            hint = "رابط تنزيل نموذج GGUF يبدأ بـ https://"
+            textSize = 13f
+            singleLine = true
+        }
+        root.addView(modelUrl, matchWrap())
+
+        modelSha256 = EditText(this).apply {
+            hint = "بصمة SHA-256 للنموذج (64 خانة)"
+            textSize = 13f
+            singleLine = true
+        }
+        root.addView(modelSha256, matchWrap())
+
+        downloadModelButton = Button(this).apply {
+            text = "تنزيل النموذج والتحقق منه"
+            setOnClickListener { downloadLocalModel() }
+        }
+        root.addView(downloadModelButton, matchWrap())
 
         conversation = TextView(this).apply {
             textSize = 16f
@@ -142,6 +180,57 @@ class MainActivity : Activity() {
         }, matchWrap())
 
         setContentView(root)
+    }
+
+    private fun downloadLocalModel() {
+        val url = modelUrl.text.toString().trim()
+        val checksum = modelSha256.text.toString().trim()
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            modelStatus.text = "استخدم رابط HTTPS فقط."
+            return
+        }
+        if (!ai.lime.mobile.core.ModelDownloadManager.isValidSha256(checksum)) {
+            modelStatus.text = "أدخل بصمة SHA-256 صحيحة من مصدر النموذج."
+            return
+        }
+
+        downloadModelButton.isEnabled = false
+        modelStatus.text = "جارٍ تنزيل النموذج والتحقق من سلامته..."
+        Thread {
+            val manager = ai.lime.mobile.core.ModelDownloadManager(
+                java.io.File(filesDir, "models")
+            )
+            val result = manager.download(url, checksum) { received, total ->
+                runOnUiThread {
+                    val progress = if (total > 0L) {
+                        " ${(received * 100L / total).coerceIn(0L, 100L)}%"
+                    } else {
+                        " ${received / (1024L * 1024L)} MB"
+                    }
+                    modelStatus.text = "جارٍ التنزيل:$progress"
+                }
+            }
+            runOnUiThread {
+                downloadModelButton.isEnabled = true
+                if (result.success && result.file != null) {
+                    val statusText = "تم تنزيل ${result.file.name} والتحقق من SHA-256. النموذج محفوظ محلياً، لكن محرك التوليد لم يُربط بعد."
+                    prefs.edit()
+                        .putString("model_path", result.file.absolutePath)
+                        .putString("model_sha256", result.sha256)
+                        .putString("model_status", statusText)
+                        .apply()
+                    modelStatus.text = statusText
+                    database.recordAction("تنزيل نموذج GGUF", "VERIFIED:${result.file.name}")
+                    appendConversation("النظام: تم حفظ النموذج والتحقق من بصمته. لم يتم تشغيله بعد لأن محرك الاستدلال لم يُدمج.
+
+")
+                } else {
+                    val error = result.error ?: "فشل تنزيل النموذج."
+                    modelStatus.text = error
+                    database.recordAction("تنزيل نموذج GGUF", "FAILED")
+                }
+            }
+        }.start()
     }
 
     private fun openTextPicker() {
