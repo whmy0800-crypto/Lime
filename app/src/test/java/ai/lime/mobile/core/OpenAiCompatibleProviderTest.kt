@@ -5,6 +5,12 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class OpenAiCompatibleProviderTest {
+    @Test fun rejectsEndpointWithoutScheme() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleProvider("example.com/v1", "model", "secret")
+        }
+    }
+
     @Test fun rejectsNonHttpsEndpoint() {
         assertThrows(IllegalArgumentException::class.java) {
             OpenAiCompatibleProvider("http://example.com/v1", "model", "secret")
