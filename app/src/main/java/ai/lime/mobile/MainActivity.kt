@@ -113,7 +113,8 @@ class MainActivity : Activity() {
         }
         val chatScroll = ScrollView(this).apply { addView(conversation) }
         root.addView(chatScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (220 * resources.displayMetrics.density).toInt()
         ))
 
         val message = EditText(this).apply {
@@ -179,7 +180,11 @@ class MainActivity : Activity() {
             }
         }, matchWrap())
 
-        setContentView(root)
+        val pageScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }
+        setContentView(pageScroll)
     }
 
     private fun downloadLocalModel() {
