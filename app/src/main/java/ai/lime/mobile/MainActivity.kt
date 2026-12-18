@@ -410,10 +410,18 @@ class MainActivity : Activity() {
         if (requestCode != REQUEST_IMPORT_TEXT || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                val buffer = CharArray(MAX_IMPORT_CHARS)
-                val count = reader.read(buffer)
-                if (count > 0) String(buffer, 0, count) else ""
+            val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val result = StringBuilder()
+                val buffer = CharArray(8192)
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    require(result.length + count <= MAX_IMPORT_CHARS) {
+                        "الملف يتجاوز الحد المسموح وهو مليون حرف."
+                    }
+                    result.append(buffer, 0, count)
+                }
+                result.toString()
             } ?: ""
             if (text.isBlank()) {
                 appendConversation("النظام: الملف فارغ أو تعذرت قراءة محتواه.\n\n")
@@ -451,7 +459,14 @@ class MainActivity : Activity() {
         } else {
             appendConversation("نتائج الذاكرة المحلية (${results.size}):\n")
             results.forEach { entry ->
-                appendConversation("• ${entry.title}\n${entry.body.take(500)}\n\n")
+                val savedAt = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.createdAt))
+                val source = entry.source.ifBlank { "غير محدد" }
+                appendConversation(
+                    "• ${entry.title}\n" +
+                        "المصدر: ${source}\n" +
+                        "تاريخ الحفظ/الجلب: ${savedAt}\n" +
+                        "المقتطف: ${entry.body.take(500)}\n\n"
+                )
             }
         }
         database.recordAction("بحث في الذاكرة", "RESULTS:${results.size}")
