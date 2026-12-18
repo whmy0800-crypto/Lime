@@ -25,7 +25,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createApprovalTable(db)
         if (oldVersion < 3) createSourceCatalogTable(db)
-        if (oldVersion < 4) db.execSQL("ALTER TABLE source_catalog ADD COLUMN body TEXT NOT NULL DEFAULT ''")
+        if (oldVersion == 3) db.execSQL("ALTER TABLE source_catalog ADD COLUMN body TEXT NOT NULL DEFAULT ''")
     }
 
     private fun createSourceCatalogTable(db: SQLiteDatabase) {
