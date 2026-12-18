@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("lime_local", MODE_PRIVATE) }
@@ -286,7 +287,7 @@ class MainActivity : Activity() {
         uiScope.launch {
             val result = runCatching {
                 val pipeline = IngestionPipeline(HttpsDocumentFetcher(), SqliteKnowledgeStore(database))
-                pipeline.ingest(url, System.currentTimeMillis())
+                withContext(Dispatchers.IO) { pipeline.ingest(url, System.currentTimeMillis()) }
             }.getOrElse {
                 sourceStatus.text = "تعذر جلب الصفحة: " + (it.message ?: "خطأ غير معروف")
                 database.recordAction("جلب مصدر ويب", "FAILED")
