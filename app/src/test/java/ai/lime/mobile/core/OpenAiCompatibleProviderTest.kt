@@ -23,6 +23,18 @@ class OpenAiCompatibleProviderTest {
         }
     }
 
+    @Test fun rejectsEmbeddedCredentials() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleProvider("https://user:pass@example.com/v1", "model", "secret")
+        }
+    }
+
+    @Test fun rejectsEndpointQueryParameters() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleProvider("https://example.com/v1?token=oops", "model", "secret")
+        }
+    }
+
     @Test fun acceptsHttpsCompatibleEndpoint() {
         val provider = OpenAiCompatibleProvider("https://example.com/v1", "model", "secret")
         assertEquals("openai-compatible", provider.id)
