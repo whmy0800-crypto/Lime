@@ -15,6 +15,15 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import ai.lime.mobile.data.LocalDatabase
+import ai.lime.mobile.data.SqliteKnowledgeStore
+import ai.lime.mobile.core.HttpsDocumentFetcher
+import ai.lime.mobile.core.IngestionPipeline
+import ai.lime.mobile.core.IngestionStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("lime_local", MODE_PRIVATE) }
@@ -23,6 +32,9 @@ class MainActivity : Activity() {
     private lateinit var instructions: EditText
     private lateinit var knowledgeQuery: EditText
     private lateinit var modelUrl: EditText
+    private lateinit var sourceUrl: EditText
+    private lateinit var sourceStatus: TextView
+    private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var modelSha256: EditText
     private lateinit var modelStatus: TextView
     private lateinit var downloadModelButton: Button
@@ -143,6 +155,33 @@ class MainActivity : Activity() {
             setOnClickListener { openTextPicker() }
         }, matchWrap())
 
+
+        root.addView(TextView(this).apply {
+            text = "إضافة مصدر من الإنترنت"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 14, 0, 6)
+        }, matchWrap())
+
+        sourceUrl = EditText(this).apply {
+            hint = "رابط صفحة عامة يبدأ بـ https://"
+            textSize = 14f
+            isSingleLine = true
+        }
+        root.addView(sourceUrl, matchWrap())
+
+        sourceStatus = TextView(this).apply {
+            text = "سيُفحص robots.txt وتُحفظ الصفحة محلياً بعد التحقق من نوعها وحجمها."
+            textSize = 12f
+            setPadding(8, 6, 8, 6)
+        }
+        root.addView(sourceStatus, matchWrap())
+
+        root.addView(Button(this).apply {
+            text = "جلب الصفحة وحفظها في المكتبة"
+            setOnClickListener { ingestWebSource() }
+        }, matchWrap())
+
         knowledgeQuery = EditText(this).apply {
             hint = "ابحث في الملفات التي استوردتها..."
             textSize = 14f
@@ -234,6 +273,41 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+
+    private fun ingestWebSource() {
+        val url = sourceUrl.text.toString().trim()
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            sourceStatus.text = "أدخل رابط HTTPS صالحاً."
+            return
+        }
+        sourceStatus.text = "جارٍ فحص الموقع وجلب النص..."
+        uiScope.launch {
+            val result = runCatching {
+                val pipeline = IngestionPipeline(HttpsDocumentFetcher(), SqliteKnowledgeStore(database))
+                pipeline.ingest(url, System.currentTimeMillis())
+            }.getOrElse {
+                sourceStatus.text = "تعذر جلب الصفحة: " + (it.message ?: "خطأ غير معروف")
+                database.recordAction("جلب مصدر ويب", "FAILED")
+                return@launch
+            }
+            sourceStatus.text = when (result.status) {
+                IngestionStatus.STORED -> "تم حفظ المصدر في المكتبة: " + result.canonicalUrl
+                IngestionStatus.DUPLICATE_URL -> "هذا الرابط محفوظ مسبقاً."
+                IngestionStatus.DUPLICATE_CONTENT -> "محتوى الصفحة موجود مسبقاً من مصدر آخر."
+                IngestionStatus.REJECTED -> "لم يُحفظ المصدر: " + result.reason
+            }
+            database.recordAction("إدخال مصدر ويب", result.status.name)
+            if (result.status == IngestionStatus.STORED) {
+                appendConversation("المكتبة: تمت إضافة مصدر إنترنت مع حفظ رابطه وبصمة محتواه وتاريخ جلبه.\\n\\n")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        uiScope.cancel()
+        super.onDestroy()
     }
 
     private fun openTextPicker() {
