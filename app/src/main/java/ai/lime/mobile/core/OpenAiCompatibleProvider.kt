@@ -19,7 +19,7 @@ class OpenAiCompatibleProvider(
         val parsedEndpoint = runCatching { URI(endpoint.trim()) }.getOrNull()
         require(
             parsedEndpoint != null &&
-                parsedEndpoint.scheme.equals("https", ignoreCase = true) &&
+                parsedEndpoint.scheme?.equals("https", ignoreCase = true) == true &&
                 !parsedEndpoint.host.isNullOrBlank() &&
                 parsedEndpoint.userInfo == null &&
                 parsedEndpoint.query == null &&
