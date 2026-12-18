@@ -95,7 +95,7 @@ class MainActivity : Activity() {
         modelSha256 = EditText(this).apply {
             hint = "بصمة SHA-256 للنموذج (64 خانة)"
             textSize = 13f
-            singleLine = true
+            isSingleLine = true
         }
         root.addView(modelSha256, matchWrap())
 
