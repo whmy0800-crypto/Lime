@@ -24,7 +24,7 @@ android {
                     "-DCMAKE_BUILD_TYPE=Release",
                     "-DGGML_NATIVE=OFF",
                     "-DGGML_BACKEND_DL=ON",
-                    "-DGGML_CPU_ALL_VARIANTS=ON",
+                    "-DGGML_CPU_ALL_VARIANTS=OFF",
                     "-DGGML_LLAMAFILE=OFF",
                     "-DLLAMA_BUILD_COMMON=ON",
                     "-DLLAMA_BUILD_TESTS=OFF",
