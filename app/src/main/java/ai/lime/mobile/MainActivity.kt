@@ -158,8 +158,10 @@ class MainActivity : Activity() {
         if (requestCode != REQUEST_IMPORT_TEXT || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use {
-                it.readText().take(MAX_IMPORT_CHARS)
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                val buffer = CharArray(MAX_IMPORT_CHARS)
+                val count = reader.read(buffer)
+                if (count > 0) String(buffer, 0, count) else ""
             } ?: ""
             if (text.isBlank()) {
                 appendConversation("النظام: الملف فارغ أو تعذرت قراءة محتواه.\n\n")
