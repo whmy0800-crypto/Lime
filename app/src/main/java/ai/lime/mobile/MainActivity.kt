@@ -88,7 +88,7 @@ class MainActivity : Activity() {
         modelUrl = EditText(this).apply {
             hint = "رابط تنزيل نموذج GGUF يبدأ بـ https://"
             textSize = 13f
-            singleLine = true
+            isSingleLine = true
         }
         root.addView(modelUrl, matchWrap())
 
