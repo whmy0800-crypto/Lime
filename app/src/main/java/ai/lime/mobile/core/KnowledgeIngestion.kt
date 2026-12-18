@@ -38,7 +38,7 @@ object SourceCatalog {
         require(uri.scheme.equals("https", true)) { "Only HTTPS sources are accepted" }
         require(!uri.host.isNullOrBlank() && uri.userInfo == null) { "Invalid source URL" }
         val host = uri.host.lowercase().removePrefix("www.")
-        val port = if (uri.port == 443 || uri.port == -1) "" else ":\${uri.port}"
+        val port = if (uri.port == 443 || uri.port == -1) "" else ":${uri.port}"
         val path = (uri.rawPath ?: "").ifBlank { "/" }
         val query = uri.rawQuery?.split("&")
             ?.filter { it.isNotBlank() && it.substringBefore("=").lowercase() !in trackingKeys }
