@@ -435,6 +435,7 @@ class MainActivity : Activity() {
         if (generating) return
         generating = true
         sendMessageButton.isEnabled = false
+        val recentHistory = conversation.text.toString().takeLast(6000)
         conversation.append("أنت: $userMessage\n\nLIME AI: ")
         addChatBubble("أنت", userMessage, true)
         activeAssistantBubble = addChatBubble("LIME AI", "", false)
@@ -449,9 +450,10 @@ class MainActivity : Activity() {
                 val prompt = PromptComposer.compose(
                     userMessage = userMessage,
                     userInstructions = prefs.getString("instructions", "") ?: "",
-                    memories = memories
+                    memories = memories,
+                    conversationHistory = recentHistory
                 )
-                engine.generate(prompt, maxTokens = 160).collect { token ->
+                engine.generate(prompt, maxTokens = 384).collect { token ->
                     conversation.append(token)
                     activeAssistantBubble?.append(token)
                     chatScrollView.post { chatScrollView.fullScroll(ScrollView.FOCUS_DOWN) }
@@ -461,7 +463,9 @@ class MainActivity : Activity() {
                 prefs.edit().putString("conversation", conversation.text.toString()).apply()
                 database.recordAction("توليد رد محلي", "SUCCESS")
             } catch (error: Exception) {
-                conversation.append("\n[تعذر التوليد: " + (error.message ?: error.javaClass.simpleName) + "]\n\n")
+                val errorText = "تعذر التوليد: " + (error.message ?: error.javaClass.simpleName)
+                conversation.append("\n[$errorText]\n\n")
+                activeAssistantBubble?.append("\n[$errorText]")
                 prefs.edit().putString("conversation", conversation.text.toString()).apply()
                 database.recordAction("توليد رد محلي", "FAILED:${error.javaClass.simpleName}")
                 modelStatus.text = "حدث خطأ أثناء التوليد: " + (error.message ?: error.javaClass.simpleName)
