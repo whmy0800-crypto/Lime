@@ -28,7 +28,7 @@ jobs:
 
       # GitHub-hosted Ubuntu runners already include the Android SDK.
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
