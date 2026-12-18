@@ -221,9 +221,7 @@ class MainActivity : Activity() {
                         .apply()
                     modelStatus.text = statusText
                     database.recordAction("تنزيل نموذج GGUF", "VERIFIED:${result.file.name}")
-                    appendConversation("النظام: تم حفظ النموذج والتحقق من بصمته. لم يتم تشغيله بعد لأن محرك الاستدلال لم يُدمج.
-
-")
+                    appendConversation("النظام: تم حفظ النموذج والتحقق من بصمته. لم يتم تشغيله بعد لأن محرك الاستدلال لم يُدمج.\n\n")
                 } else {
                     val error = result.error ?: "فشل تنزيل النموذج."
                     modelStatus.text = error
