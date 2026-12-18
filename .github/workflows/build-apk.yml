@@ -38,6 +38,26 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Fix Java and Kotlin compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("AgentForge/android/app/build.gradle")
+          s = p.read_text()
+          block = """
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          """
+          if "kotlinOptions" not in s:
+              s = s.replace("android {", "android {\n" + block, 1)
+          p.write_text(s)
+          PY
+
       - name: Build APK
         working-directory: AgentForge/android
         run: gradle assembleDebug --no-daemon
