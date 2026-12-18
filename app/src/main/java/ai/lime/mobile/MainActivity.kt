@@ -65,6 +65,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(9, 15, 29)
+        window.navigationBarColor = Color.rgb(9, 15, 29)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildHome()
     }
 
@@ -432,7 +435,7 @@ class MainActivity : Activity() {
         if (generating) return
         generating = true
         sendMessageButton.isEnabled = false
-        conversation.append("أنت: $userMessage\\n\\nLIME AI: ")
+        conversation.append("أنت: $userMessage\n\nLIME AI: ")
         addChatBubble("أنت", userMessage, true)
         activeAssistantBubble = addChatBubble("LIME AI", "", false)
         prefs.edit().putString("conversation", conversation.text.toString()).apply()
@@ -692,7 +695,7 @@ class MainActivity : Activity() {
 
     private fun appendConversation(line: String) {
         if (!::conversation.isInitialized) return
-        conversation.append(line + "\\n\\n")
+        conversation.append(line + "\n\n")
         prefs.edit().putString("conversation", conversation.text.toString()).apply()
         if (::chatMessages.isInitialized) addChatBubble("LIME AI", line, false)
     }
