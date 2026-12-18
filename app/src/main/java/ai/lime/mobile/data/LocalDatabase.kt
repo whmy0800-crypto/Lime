@@ -13,16 +13,33 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(
     context,
     "lime_knowledge.db",
     null,
-    2
+    3
 ) {
     override fun onCreate(db: SQLiteDatabase) {
         createKnowledgeTable(db)
         createAuditTable(db)
         createApprovalTable(db)
+        createSourceCatalogTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createApprovalTable(db)
+        if (oldVersion < 3) createSourceCatalogTable(db)
+    }
+
+    private fun createSourceCatalogTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS source_catalog (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                canonical_url TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                publisher TEXT NOT NULL,
+                content_type TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL UNIQUE,
+                published_at INTEGER,
+                fetched_at INTEGER NOT NULL
+            )""".trimIndent()
+        )
     }
 
     private fun createKnowledgeTable(db: SQLiteDatabase) {
