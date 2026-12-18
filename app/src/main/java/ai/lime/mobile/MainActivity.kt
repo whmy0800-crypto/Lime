@@ -25,6 +25,13 @@ import ai.lime.mobile.core.IngestionPipeline
 import ai.lime.mobile.core.IngestionStatus
 import ai.lime.mobile.core.MemoryExcerpt
 import ai.lime.mobile.core.PromptComposer
+import ai.lime.mobile.core.ApiKeyVault
+import ai.lime.mobile.core.OpenAiCompatibleProvider
+import ai.lime.mobile.core.AiMode
+import ai.lime.mobile.core.AiProviderKind
+import ai.lime.mobile.core.AiProviderRouter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.arm.aichat.LimeLlamaRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +49,9 @@ class MainActivity : Activity() {
     private lateinit var chatScrollView: ScrollView
     private var activeAssistantBubble: TextView? = null
     private lateinit var instructions: EditText
+    private lateinit var remoteEndpoint: EditText
+    private lateinit var remoteModel: EditText
+    private lateinit var remoteApiKey: EditText
     private lateinit var knowledgeQuery: EditText
     private lateinit var modelUrl: EditText
     private lateinit var sourceUrl: EditText
@@ -230,6 +240,9 @@ class MainActivity : Activity() {
         sourceStatus = TextView(this)
         knowledgeQuery = EditText(this)
         instructions = EditText(this)
+        remoteEndpoint = EditText(this)
+        remoteModel = EditText(this)
+        remoteApiKey = EditText(this)
 
         setContentView(root)
         refreshApprovalCenter()
@@ -365,6 +378,64 @@ class MainActivity : Activity() {
                 appendConversation("تم حفظ تعليماتك على الجهاز.")
             }
         }, matchWrap())
+        panel.addView(TextView(this).apply {
+            text = "المزوّد السحابي (اختياري)"
+            textSize = 16f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(18), 0, dp(6))
+        }, matchWrap())
+        remoteEndpoint.hint = "عنوان API متوافق مع OpenAI (HTTPS)"
+        remoteEndpoint.setText(prefs.getString("remote_endpoint", "https://api.openai.com/v1"))
+        remoteModel.hint = "اسم النموذج لدى المزوّد"
+        remoteModel.setText(prefs.getString("remote_model", ""))
+        remoteApiKey.hint = "مفتاح API (يُخزّن مشفّراً)"
+        remoteApiKey.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        panel.addView(remoteEndpoint, matchWrap())
+        panel.addView(remoteModel, matchWrap())
+        panel.addView(remoteApiKey, matchWrap())
+        panel.addView(Button(this).apply {
+            text = "حفظ إعدادات المزوّد"
+            setOnClickListener {
+                val endpoint = remoteEndpoint.text.toString().trim()
+                val model = remoteModel.text.toString().trim()
+                val key = remoteApiKey.text.toString().trim()
+                if (!endpoint.startsWith("https://", true) || model.isBlank()) {
+                    appendConversation("الإعداد السحابي يحتاج عنوان HTTPS واسم نموذج.")
+                    return@setOnClickListener
+                }
+                prefs.edit().putString("remote_endpoint", endpoint)
+                    .putString("remote_model", model).apply()
+                uiScope.launch {
+                    try {
+                        if (key.isNotBlank()) withContext(Dispatchers.IO) { ApiKeyVault(this@MainActivity).save(key) }
+                        remoteApiKey.text.clear()
+                        database.recordAction("حفظ إعداد المزوّد السحابي", "SUCCESS")
+                        appendConversation("تم حفظ إعدادات المزوّد. المفتاح محفوظ داخل Android Keystore بشكل مشفّر.")
+                    } catch (error: Exception) {
+                        appendConversation("تعذر حفظ المفتاح: " + (error.message ?: "خطأ غير معروف"))
+                    }
+                }
+            }
+        }, matchWrap())
+        panel.addView(Button(this).apply {
+            text = if (prefs.getBoolean("hybrid_enabled", false))
+                "إيقاف الوضع الهجين (محلي فقط)" else "تفعيل الوضع الهجين"
+            setOnClickListener {
+                val enabled = !prefs.getBoolean("hybrid_enabled", false)
+                prefs.edit().putBoolean("hybrid_enabled", enabled).apply()
+                text = if (enabled) "إيقاف الوضع الهجين (محلي فقط)" else "تفعيل الوضع الهجين"
+                appendConversation(if (enabled)
+                    "تم تفعيل الوضع الهجين. ستُطلب موافقتك قبل كل إرسال سحابي."
+                else "تم إيقاف الوضع الهجين. جميع الطلبات محلية فقط.")
+            }
+        }, matchWrap())
+        panel.addView(Button(this).apply {
+            text = "حذف مفتاح API المحفوظ"
+            setOnClickListener {
+                ApiKeyVault(this@MainActivity).clear()
+                appendConversation("تم حذف مفتاح API المحفوظ.")
+            }
+        }, matchWrap())
         AlertDialog.Builder(this).setTitle("الإعدادات والتعليمات")
             .setView(panel).setNegativeButton("إغلاق", null).show()
     }
@@ -433,12 +504,56 @@ class MainActivity : Activity() {
     }
 
     private fun sendMessage(userMessage: String) {
-        val engine = modelRuntime ?: sharedRuntime
-        if (engine == null || !engine.isModelReady()) {
-            appendConversation("النظام: شغّل النموذج المحلي أولاً قبل إرسال الأسئلة.\n\n")
+        if (generating) return
+        if (!prefs.getBoolean("hybrid_enabled", false)) {
+            sendMessageWithProvider(userMessage, useRemote = false)
             return
         }
-        if (generating) return
+        AlertDialog.Builder(this)
+            .setTitle("اختر طريقة المعالجة")
+            .setItems(arrayOf("محلياً على الهاتف", "سحابياً (يتطلب موافقتك)")) { _, choice ->
+                if (choice == 0) {
+                    sendMessageWithProvider(userMessage, useRemote = false)
+                } else {
+                    val confirmText = "سيتم إرسال رسالتك الحالية فقط إلى المزوّد السحابي. لن تُرسل المحادثة السابقة أو ملفاتك أو ذاكرتك. هل توافق؟"
+                    AlertDialog.Builder(this)
+                        .setTitle("موافقة إرسال البيانات")
+                        .setMessage(confirmText)
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("أوافق وأرسل") { _, _ ->
+                            sendMessageWithProvider(userMessage, useRemote = true)
+                        }.show()
+                }
+            }.show()
+    }
+
+    private fun isInternetAvailable(): Boolean {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun sendMessageWithProvider(userMessage: String, useRemote: Boolean) {
+        val engine = modelRuntime ?: sharedRuntime
+        val endpoint = prefs.getString("remote_endpoint", "") ?: ""
+        val model = prefs.getString("remote_model", "") ?: ""
+        val key = runCatching { ApiKeyVault(this).read() }.getOrNull()
+        val decision = AiProviderRouter.decide(
+            mode = if (useRemote) AiMode.HYBRID else AiMode.LOCAL_ONLY,
+            isOnline = isInternetAvailable(),
+            remoteConfigured = endpoint.startsWith("https://", true) && model.isNotBlank() && !key.isNullOrBlank(),
+            cloudDataApprovedForThisRequest = useRemote
+        )
+        val routeRemote = decision.provider == AiProviderKind.REMOTE
+        if (!routeRemote && (engine == null || !engine.isModelReady())) {
+            appendConversation("النظام: " + decision.reason + " شغّل النموذج المحلي أولاً أو أعد إعداد المزوّد السحابي.\n\n")
+            return
+        }
+        if (useRemote && !routeRemote) {
+            appendConversation("النظام: " + decision.reason + " تم إلغاء الإرسال السحابي.\n\n")
+            return
+        }
         generating = true
         sendMessageButton.isEnabled = false
         val recentHistory = conversation.text.toString().takeLast(6000)
@@ -448,33 +563,69 @@ class MainActivity : Activity() {
         prefs.edit().putString("conversation", conversation.text.toString()).apply()
         uiScope.launch {
             try {
-                val memories = withContext(Dispatchers.IO) {
-                    database.searchKnowledge(userMessage, 5).map { entry ->
-                        MemoryExcerpt(entry.title, entry.body.take(1200), entry.source)
+                if (routeRemote) {
+                    // Privacy boundary: only the current message is sent, never memory/history/files.
+                    val provider = OpenAiCompatibleProvider(endpoint, model, key!!)
+                    var receivedAnyToken = false
+                    val result = provider.generate(userMessage) { token ->
+                        receivedAnyToken = true
+                        runOnUiThread {
+                            conversation.append(token)
+                            activeAssistantBubble?.append(token)
+                            chatScrollView.post { chatScrollView.fullScroll(ScrollView.FOCUS_DOWN) }
+                        }
                     }
-                }
-                val prompt = PromptComposer.compose(
-                    userMessage = userMessage,
-                    userInstructions = prefs.getString("instructions", "") ?: "",
-                    memories = memories,
-                    conversationHistory = recentHistory
-                )
-                engine.generate(prompt, maxTokens = 384).collect { token ->
-                    conversation.append(token)
-                    activeAssistantBubble?.append(token)
-                    chatScrollView.post { chatScrollView.fullScroll(ScrollView.FOCUS_DOWN) }
+                    if (!result.success) {
+                        if (!receivedAnyToken && engine != null && engine.isModelReady()) {
+                            runOnUiThread {
+                                activeAssistantBubble?.append("تعذر الاتصال بالسحابة؛ أتابع محلياً.\n")
+                            }
+                            val localPrompt = PromptComposer.compose(
+                                userMessage = userMessage,
+                                userInstructions = prefs.getString("instructions", "") ?: "",
+                                memories = emptyList(),
+                                conversationHistory = recentHistory
+                            )
+                            engine.generate(localPrompt, maxTokens = 384).collect { token ->
+                                conversation.append(token)
+                                activeAssistantBubble?.append(token)
+                            }
+                            database.recordAction("التحويل من السحابة إلى المحلي", "SUCCESS")
+                        } else {
+                            throw IllegalStateException(result.error ?: "فشل المزوّد السحابي.")
+                        }
+                    } else {
+                        database.recordAction("توليد رد سحابي بموافقة", "SUCCESS")
+                    }
+                } else {
+                    val memories = withContext(Dispatchers.IO) {
+                        database.searchKnowledge(userMessage, 5).map { entry ->
+                            MemoryExcerpt(entry.title, entry.body.take(1200), entry.source)
+                        }
+                    }
+                    val prompt = PromptComposer.compose(
+                        userMessage = userMessage,
+                        userInstructions = prefs.getString("instructions", "") ?: "",
+                        memories = memories,
+                        conversationHistory = recentHistory
+                    )
+                    engine!!.generate(prompt, maxTokens = 384).collect { token ->
+                        conversation.append(token)
+                        activeAssistantBubble?.append(token)
+                        chatScrollView.post { chatScrollView.fullScroll(ScrollView.FOCUS_DOWN) }
+                    }
+                    database.recordAction("توليد رد محلي", "SUCCESS")
                 }
                 conversation.append("\n\n")
                 activeAssistantBubble?.append("\n")
                 prefs.edit().putString("conversation", conversation.text.toString()).apply()
-                database.recordAction("توليد رد محلي", "SUCCESS")
             } catch (error: Exception) {
                 val errorText = "تعذر التوليد: " + (error.message ?: error.javaClass.simpleName)
-                conversation.append("\n[$errorText]\n\n")
-                activeAssistantBubble?.append("\n[$errorText]")
+                conversation.append("\n[" + errorText + "]\n\n")
+                activeAssistantBubble?.append("\n[" + errorText + "]")
                 prefs.edit().putString("conversation", conversation.text.toString()).apply()
-                database.recordAction("توليد رد محلي", "FAILED:${error.javaClass.simpleName}")
-                modelStatus.text = "حدث خطأ أثناء التوليد: " + (error.message ?: error.javaClass.simpleName)
+                database.recordAction("توليد رد", "FAILED:" + error.javaClass.simpleName)
+                modelStatus.text = errorText
             } finally {
                 generating = false
                 sendMessageButton.isEnabled = true
