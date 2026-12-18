@@ -270,6 +270,10 @@ class MainActivity : Activity() {
         refreshApprovalCenter()
     }
 
+    private fun detachFromParent(view: android.view.View) {
+        (view.parent as? ViewGroup)?.removeView(view)
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun rounded(color: Int, radius: Int): GradientDrawable =
@@ -324,6 +328,7 @@ class MainActivity : Activity() {
         modelStatus.text = if (java.io.File(prefs.getString("model_path", "") ?: "").isFile)
             "النموذج موجود على الجهاز. لن تحتاج إلى تنزيله مجدداً ما دمت لم تحذف بيانات التطبيق."
         else "لا يوجد نموذج محفوظ حالياً. نزّله مرة واحدة."
+        detachFromParent(modelStatus)
         panel.addView(modelStatus, matchWrap())
         panel.addView(TextView(this).apply {
             text = "النموذج المقترح: Qwen2.5 Instruct بحجم 3B، إصدار Q4_K_M (~2.1GB). يحتاج مساحة تخزين وذاكرة تشغيل كافية؛ الأداء الفعلي يعتمد على جهازك."
@@ -335,16 +340,20 @@ class MainActivity : Activity() {
         modelUrl.setText(prefs.getString("model_url", "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"))
         modelSha256.hint = "SHA-256"
         modelSha256.setText(prefs.getString("model_sha256", "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d"))
+        detachFromParent(modelUrl)
         panel.addView(modelUrl, matchWrap())
+        detachFromParent(modelSha256)
         panel.addView(modelSha256, matchWrap())
         downloadModelButton.text = "تنزيل النموذج والتحقق منه"
         downloadModelButton.setOnClickListener {
             prefs.edit().putString("model_url", modelUrl.text.toString()).apply()
             downloadLocalModel()
         }
+        detachFromParent(downloadModelButton)
         panel.addView(downloadModelButton, matchWrap())
         loadModelButton.text = "تشغيل النموذج المحلي"
         loadModelButton.setOnClickListener { startLocalModel() }
+        detachFromParent(loadModelButton)
         panel.addView(loadModelButton, matchWrap())
         AlertDialog.Builder(this).setTitle("إدارة النموذج المحلي")
             .setView(panel).setNegativeButton("إغلاق", null).show()
@@ -361,14 +370,17 @@ class MainActivity : Activity() {
         }
         panel.addView(importButton, matchWrap())
         sourceUrl.hint = "رابط صفحة عامة HTTPS"
+        detachFromParent(sourceUrl)
         panel.addView(sourceUrl, matchWrap())
         sourceStatus.text = "إضافة صفحة إلى مكتبتك المحلية."
+        detachFromParent(sourceStatus)
         panel.addView(sourceStatus, matchWrap())
         panel.addView(Button(this).apply {
             text = "جلب المصدر وحفظه"
             setOnClickListener { ingestWebSource() }
         }, matchWrap())
         knowledgeQuery.hint = "ابحث في مكتبتك"
+        detachFromParent(knowledgeQuery)
         panel.addView(knowledgeQuery, matchWrap())
         panel.addView(Button(this).apply {
             text = "بحث في المكتبة"
@@ -391,6 +403,7 @@ class MainActivity : Activity() {
             text = "تعليماتك محفوظة محلياً وتُضاف إلى سياق المحادثة."
             textSize = 13f
         }, matchWrap())
+        detachFromParent(instructions)
         panel.addView(instructions, matchWrap())
         panel.addView(Button(this).apply {
             text = "حفظ التعليمات"
@@ -412,8 +425,11 @@ class MainActivity : Activity() {
         remoteModel.setText(prefs.getString("remote_model", ""))
         remoteApiKey.hint = "مفتاح API (يُخزّن مشفّراً)"
         remoteApiKey.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        detachFromParent(remoteEndpoint)
         panel.addView(remoteEndpoint, matchWrap())
+        detachFromParent(remoteModel)
         panel.addView(remoteModel, matchWrap())
+        detachFromParent(remoteApiKey)
         panel.addView(remoteApiKey, matchWrap())
         panel.addView(Button(this).apply {
             text = "حفظ إعدادات المزوّد"
@@ -464,6 +480,7 @@ class MainActivity : Activity() {
 
     private fun showApprovalsPanel() {
         refreshApprovalCenter()
+        detachFromParent(approvalList)
         AlertDialog.Builder(this).setTitle("مركز الموافقات")
             .setView(approvalList).setNegativeButton("إغلاق", null).show()
     }
