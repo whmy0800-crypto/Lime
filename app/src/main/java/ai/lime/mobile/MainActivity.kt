@@ -290,10 +290,11 @@ class MainActivity : Activity() {
             "النموذج موجود على الجهاز. لن تحتاج إلى تنزيله مجدداً ما دمت لم تحذف بيانات التطبيق."
         else "لا يوجد نموذج محفوظ حالياً. نزّله مرة واحدة."
         panel.addView(modelStatus, matchWrap())
+        panel.addView(TextView(this).apply {\n            text = "النموذج المقترح: Qwen2.5 Instruct بحجم 3B، إصدار Q4_K_M (~2.1GB). يحتاج مساحة تخزين وذاكرة تشغيل كافية؛ الأداء الفعلي يعتمد على جهازك."\n            textSize = 12f\n            setTextColor(Color.rgb(169, 187, 210))\n            setPadding(0, dp(8), 0, dp(8))\n        }, matchWrap())
         modelUrl.hint = "رابط GGUF (HTTPS)"
-        modelUrl.setText(prefs.getString("model_url", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"))
+        modelUrl.setText(prefs.getString("model_url", "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"))
         modelSha256.hint = "SHA-256"
-        modelSha256.setText(prefs.getString("model_sha256", "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"))
+        modelSha256.setText(prefs.getString("model_sha256", "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d"))
         panel.addView(modelUrl, matchWrap())
         panel.addView(modelSha256, matchWrap())
         downloadModelButton.text = "تنزيل النموذج والتحقق منه"
