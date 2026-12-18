@@ -71,7 +71,7 @@ class HttpsDocumentFetcher(
                     }
                     output.toByteArray()
                 }
-                val charsetName = Regex("""charset=([^;\\s]+)""", RegexOption.IGNORE_CASE)
+                val charsetName = Regex("""charset=([^;\s]+)""", RegexOption.IGNORE_CASE)
                     .find(connection.contentType.orEmpty())?.groupValues?.get(1)?.trim('"', '\'')
                 val charset = runCatching { Charset.forName(charsetName ?: "UTF-8") }.getOrDefault(Charsets.UTF_8)
                 val raw = bytes.toString(charset)
@@ -144,7 +144,7 @@ class HttpsDocumentFetcher(
             .find(html)?.groupValues?.get(1)?.let(::decode)?.trim().orEmpty()
 
     private fun meta(html: String, key: String): String {
-        for (match in Regex("""<meta\\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(html)) {
+        for (match in Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(html)) {
             val tag = match.value
             val name = attr(tag, "property").ifBlank { attr(tag, "name") }
             if (name.equals(key, true)) return decode(attr(tag, "content")).trim()
@@ -153,17 +153,17 @@ class HttpsDocumentFetcher(
     }
 
     private fun attr(tag: String, name: String): String =
-        Regex("""\\b$name\\s*=\\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+        Regex("""\b$name\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
             .find(tag)?.groupValues?.get(1).orEmpty()
 
     private fun htmlToText(html: String): String {
         val cleaned = html
-            .replace(Regex("""<(script|style|noscript|svg|nav|footer|header)[^>]*>.*?</\\1>""",
+            .replace(Regex("""<(script|style|noscript|svg|nav|footer|header)[^>]*>.*?</\1>""",
                 setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " ")
             .replace(Regex("""<(br|/p|/div|/li|/h[1-6]|/tr)[^>]*>""", RegexOption.IGNORE_CASE), "\n")
             .replace(Regex("""<[^>]+>"""), " ")
-        return decode(cleaned).replace(Regex("""[\\t\\x0B\\f\\r ]+"""), " ")
-            .replace(Regex("""\\n\\s*\\n+"""), "\n").trim()
+        return decode(cleaned).replace(Regex("""[\t\x0B\f\r ]+"""), " ")
+            .replace(Regex("""\n\s*\n+"""), "\n").trim()
     }
 
     private fun decode(value: String): String =
