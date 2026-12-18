@@ -21,7 +21,7 @@ data class ModelDownloadResult(
  */
 class ModelDownloadManager(
     private val modelsDirectory: File,
-    private val maxBytes: Long = 2L * 1024L * 1024L * 1024L
+    private val maxBytes: Long = 3L * 1024L * 1024L * 1024L
 ) {
     fun download(
         sourceUrl: String,
@@ -82,7 +82,7 @@ class ModelDownloadManager(
 
             val total = connection!!.contentLengthLong
             if (total > maxBytes) {
-                return ModelDownloadResult(false, error = "حجم النموذج يتجاوز الحد الآمن البالغ 2 GB.")
+                return ModelDownloadResult(false, error = "حجم النموذج يتجاوز الحد الآمن البالغ 3 GB.")
             }
             val availableBytes = modelsDirectory.usableSpace
             val reservedBytes = 64L * 1024L * 1024L
