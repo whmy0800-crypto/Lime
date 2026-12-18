@@ -289,7 +289,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     if (database.decideApproval(request.id, true)) {
                         database.recordAction("تسجيل موافقة #${request.id}", "APPROVED_NOT_EXECUTED")
-                        appendConversation("النظام: سُجلت موافقتك على الطلب #${request.id}، لكن لم يُنفّذ الإجراء لأن منفّذ الأدوات غير مربوط بعد.\\n\\n")
+                        appendConversation("النظام: سُجلت موافقتك على الطلب #${request.id}، لكن لم يُنفّذ الإجراء لأن منفّذ الأدوات غير مربوط بعد.\n\n")
                         refreshApprovalCenter()
                     }
                 }
@@ -298,7 +298,7 @@ class MainActivity : Activity() {
                 text = "رفض"
                 setOnClickListener {
                     if (database.decideApproval(request.id, false)) {
-                        appendConversation("النظام: تم رفض الطلب #${request.id}.\\n\\n")
+                        appendConversation("النظام: تم رفض الطلب #${request.id}.\n\n")
                         refreshApprovalCenter()
                     }
                 }
@@ -386,7 +386,7 @@ class MainActivity : Activity() {
             }
             database.recordAction("إدخال مصدر ويب", result.status.name)
             if (result.status == IngestionStatus.STORED) {
-                appendConversation("المكتبة: تمت إضافة مصدر إنترنت مع حفظ رابطه وبصمة محتواه وتاريخ جلبه.\\n\\n")
+                appendConversation("المكتبة: تمت إضافة مصدر إنترنت مع حفظ رابطه وبصمة محتواه وتاريخ جلبه.\n\n")
             }
         }
     }
