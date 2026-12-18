@@ -78,7 +78,29 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(9, 15, 29)
         window.navigationBarColor = Color.rgb(9, 15, 29)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        migrateLegacyModelPreference()
         buildHome()
+    }
+
+    private fun migrateLegacyModelPreference() {
+        val savedUrl = prefs.getString("model_url", "") ?: ""
+        val savedPath = prefs.getString("model_path", "") ?: ""
+        if (savedUrl.contains("1.5B", ignoreCase = true) ||
+            savedPath.contains("1.5b", ignoreCase = true)
+        ) {
+            prefs.edit()
+                .putString(
+                    "model_url",
+                    "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"
+                )
+                .putString(
+                    "model_sha256",
+                    "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d"
+                )
+                .remove("model_path")
+                .apply()
+            database.recordAction("ترقية النموذج الافتراضي إلى Qwen 3B", "OLD_MODEL_PRESERVED")
+        }
     }
 
     private fun buildHome() {
