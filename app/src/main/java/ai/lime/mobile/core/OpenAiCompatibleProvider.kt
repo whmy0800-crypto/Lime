@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URI
 
 /** OpenAI-compatible HTTPS chat-completions provider with SSE token streaming. */
 class OpenAiCompatibleProvider(
@@ -15,8 +16,16 @@ class OpenAiCompatibleProvider(
     override val id: String = "openai-compatible"
 ) : AiProvider {
     init {
-        require(endpoint.startsWith("https://", ignoreCase = true)) {
-            "يجب أن يكون عنوان المزوّد HTTPS."
+        val parsedEndpoint = runCatching { URI(endpoint.trim()) }.getOrNull()
+        require(
+            parsedEndpoint != null &&
+                parsedEndpoint.scheme.equals("https", ignoreCase = true) &&
+                !parsedEndpoint.host.isNullOrBlank() &&
+                parsedEndpoint.userInfo == null &&
+                parsedEndpoint.query == null &&
+                parsedEndpoint.fragment == null
+        ) {
+            "يجب أن يكون عنوان المزوّد HTTPS صالحاً ومن دون بيانات دخول مضمّنة أو معاملات."
         }
         require(model.isNotBlank()) { "اسم النموذج مطلوب." }
         require(apiKey.isNotBlank()) { "مفتاح API مطلوب." }
