@@ -1,6 +1,10 @@
 package ai.lime.mobile
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.InputType
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
@@ -34,6 +38,9 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("lime_local", MODE_PRIVATE) }
     private val database by lazy { LocalDatabase(this) }
     private lateinit var conversation: TextView
+    private lateinit var chatMessages: LinearLayout
+    private lateinit var chatScrollView: ScrollView
+    private var activeAssistantBubble: TextView? = null
     private lateinit var instructions: EditText
     private lateinit var knowledgeQuery: EditText
     private lateinit var modelUrl: EditText
@@ -64,108 +71,114 @@ class MainActivity : Activity() {
     private fun buildHome() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 18)
             layoutDirection = ViewGroup.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(0xFFF5F7F5.toInt())
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundColor(Color.rgb(9, 15, 29))
         }
 
-        val title = TextView(this).apply {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(16))
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
             text = "LIME AI"
-            textSize = 28f
+            textSize = 25f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(0xFF245C43.toInt())
-            gravity = Gravity.CENTER
-        }
-        root.addView(title, matchWrap())
-
-        val subtitle = TextView(this).apply {
-            text = "مساعدك الذكي المحلي"
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setPadding(0, 4, 0, 16)
-        }
-        root.addView(subtitle, matchWrap())
-
-        val status = TextView(this).apply {
-            text = "الحالة: الواجهة الأساسية تعمل. محرك الذكاء الاصطناعي المحلي لم يُربط بعد."
-            textSize = 13f
-            setTextColor(0xFF77551A.toInt())
-            setPadding(12, 12, 12, 12)
-            setBackgroundColor(0xFFFFF0D2.toInt())
-        }
-        root.addView(status, matchWrap())
-
-        root.addView(TextView(this).apply {
-            text = "مدير النماذج المحلية"
-            textSize = 18f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, 14, 0, 6)
+            setTextColor(Color.rgb(91, 245, 181))
         }, matchWrap())
-
-        modelStatus = TextView(this).apply {
-            textSize = 13f
-            setPadding(10, 8, 10, 8)
-            text = prefs.getString("model_status", "لم يتم تنزيل نموذج محلي بعد.") ?: ""
-        }
-        root.addView(modelStatus, matchWrap())
-
-        modelUrl = EditText(this).apply {
-            hint = "رابط تنزيل نموذج GGUF يبدأ بـ https://"
-            textSize = 13f
-            isSingleLine = true
-            setText("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf")
-        }
-        root.addView(modelUrl, matchWrap())
-
-        modelSha256 = EditText(this).apply {
-            hint = "بصمة SHA-256 للنموذج (64 خانة)"
-            textSize = 13f
-            isSingleLine = true
-            setText("6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e")
-        }
-        root.addView(modelSha256, matchWrap())
-
-        downloadModelButton = Button(this).apply {
-            text = "تنزيل النموذج والتحقق منه"
-            setOnClickListener { downloadLocalModel() }
-        }
-        root.addView(downloadModelButton, matchWrap())
-
-        loadModelButton = Button(this).apply {
-            text = "تشغيل النموذج المحلي"
-            isEnabled = java.io.File(prefs.getString("model_path", "") ?: "").isFile
-            setOnClickListener { startLocalModel() }
-        }
-        root.addView(loadModelButton, matchWrap())
-
-        root.addView(Button(this).apply {
-            text = "إيقاف النموذج وتحرير الذاكرة"
-            setOnClickListener { unloadLocalModel() }
+        brand.addView(TextView(this).apply {
+            text = "مساعدك. ذاكرتك. أدواتك."
+            textSize = 12f
+            setTextColor(Color.rgb(169, 187, 210))
         }, matchWrap())
-
-        conversation = TextView(this).apply {
-            textSize = 16f
-            setTextColor(0xFF202820.toInt())
-            setPadding(14, 14, 14, 14)
-            text = prefs.getString("conversation", "ابدأ محادثة جديدة مع LIME AI.\n") ?: ""
+        header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val modelBadge = TextView(this).apply {
+            text = if (java.io.File(prefs.getString("model_path", "") ?: "").isFile) "● النموذج محفوظ" else "● يحتاج إعداد"
+            textSize = 11f
+            setTextColor(Color.rgb(111, 240, 190))
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = rounded(Color.rgb(22, 47, 54), 30)
         }
-        val chatScroll = ScrollView(this).apply { addView(conversation) }
-        root.addView(chatScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            (220 * resources.displayMetrics.density).toInt()
+        header.addView(modelBadge, matchWrap())
+        root.addView(header, matchWrap())
+
+        val divider = android.view.View(this).apply { setBackgroundColor(Color.rgb(39, 54, 76)) }
+        root.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+
+        chatMessages = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(16), 0, dp(16))
+        }
+        chatScrollView = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(chatMessages, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        root.addView(chatScrollView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
+        conversation = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.rgb(230, 239, 250))
+            text = prefs.getString("conversation", "") ?: ""
+            visibility = android.view.View.GONE
+        }
+        if (conversation.text.isNotBlank()) {
+            addChatBubble("المحادثات السابقة", conversation.text.toString(), false, false)
+        } else {
+            val welcome = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(22), dp(30), dp(22), dp(30))
+                background = rounded(Color.rgb(19, 31, 51), 24)
+            }
+            welcome.addView(TextView(this).apply {
+                text = "مرحباً، أنا LIME"
+                textSize = 25f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.rgb(244, 248, 255))
+                gravity = Gravity.CENTER
+            }, matchWrap())
+            welcome.addView(TextView(this).apply {
+                text = "اسألني، أو اطلب مني البحث في مكتبتك المعرفية. محادثاتك تُحفظ على هذا الجهاز."
+                textSize = 14f
+                setTextColor(Color.rgb(171, 190, 216))
+                gravity = Gravity.CENTER
+                setPadding(0, dp(10), 0, 0)
+            }, matchWrap())
+            chatMessages.addView(welcome, matchWrap())
+        }
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(7), dp(7), dp(7))
+            background = rounded(Color.rgb(24, 35, 55), 22)
+        }
         messageInput = EditText(this).apply {
-            hint = "اكتب رسالتك هنا..."
-            textSize = 16f
-            minLines = 2
+            hint = "اكتب رسالتك إلى LIME..."
+            textSize = 15f
+            minLines = 1
             maxLines = 4
             gravity = Gravity.TOP or Gravity.RIGHT
+            setTextColor(Color.rgb(245, 248, 255))
+            setHintTextColor(Color.rgb(135, 153, 180))
+            background = null
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        root.addView(messageInput, matchWrap())
-
+        composer.addView(messageInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         sendMessageButton = Button(this).apply {
-            text = "إرسال إلى LIME AI"
+            text = "إرسال"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.rgb(7, 25, 23))
+            background = rounded(Color.rgb(91, 245, 181), 18)
+            setPadding(dp(16), 0, dp(16), 0)
             setOnClickListener {
                 val value = messageInput.text.toString().trim()
                 if (value.isNotEmpty()) {
@@ -174,112 +187,183 @@ class MainActivity : Activity() {
                 }
             }
         }
-        root.addView(sendMessageButton, matchWrap())
+        composer.addView(sendMessageButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
+        root.addView(composer, matchWrap())
 
-        root.addView(Button(this).apply {
-            text = "استيراد ملف نصي إلى الذاكرة"
-            setOnClickListener { openTextPicker() }
-        }, matchWrap())
-
-
-        root.addView(TextView(this).apply {
-            text = "إضافة مصدر من الإنترنت"
-            textSize = 18f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, 14, 0, 6)
-        }, matchWrap())
-
-        sourceUrl = EditText(this).apply {
-            hint = "رابط صفحة عامة يبدأ بـ https://"
-            textSize = 14f
-            isSingleLine = true
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(2))
         }
-        root.addView(sourceUrl, matchWrap())
+        fun actionButton(label: String, click: () -> Unit): Button = Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 11f
+            setTextColor(Color.rgb(207, 224, 241))
+            background = rounded(Color.rgb(25, 39, 61), 16)
+            setPadding(dp(3), 0, dp(3), 0)
+            setOnClickListener { click() }
+        }
+        val actionLabels = listOf(
+            actionButton("النموذج") { showModelPanel() },
+            actionButton("المعرفة") { showKnowledgePanel() },
+            actionButton("الإعدادات") { showSettingsPanel() },
+            actionButton("الموافقات") { showApprovalsPanel() }
+        )
+        actionLabels.forEach { b ->
+            actions.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginStart = dp(3); marginEnd = dp(3)
+            })
+        }
+        root.addView(actions, matchWrap())
 
-        sourceStatus = TextView(this).apply {
-            text = "سيُفحص robots.txt وتُحفظ الصفحة محلياً بعد التحقق من نوعها وحجمها."
+        approvalList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        modelStatus = TextView(this).apply { textSize = 13f }
+        modelUrl = EditText(this)
+        modelSha256 = EditText(this)
+        downloadModelButton = Button(this)
+        loadModelButton = Button(this)
+        sourceUrl = EditText(this)
+        sourceStatus = TextView(this)
+        knowledgeQuery = EditText(this)
+        instructions = EditText(this)
+
+        setContentView(root)
+        refreshApprovalCenter()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+
+    private fun addChatBubble(label: String, body: String, user: Boolean, persist: Boolean = true): TextView {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            background = rounded(
+                if (user) Color.rgb(25, 78, 69) else Color.rgb(20, 31, 50),
+                20
+            )
+        }
+        val heading = TextView(this).apply {
+            text = label
             textSize = 12f
-            setPadding(8, 6, 8, 6)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(if (user) Color.rgb(113, 247, 193) else Color.rgb(112, 202, 255))
         }
-        root.addView(sourceStatus, matchWrap())
+        val content = TextView(this).apply {
+            text = body
+            textSize = 15f
+            setTextColor(Color.rgb(235, 242, 252))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, dp(5), 0, 0)
+            textDirection = android.view.View.TEXT_DIRECTION_FIRST_STRONG
+        }
+        wrap.addView(heading, matchWrap())
+        wrap.addView(content, matchWrap())
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (user) Gravity.START else Gravity.END
+            setPadding(0, 0, 0, dp(12))
+            addView(wrap, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.91f
+            ))
+        }
+        chatMessages.addView(row, matchWrap())
+        chatScrollView.post { chatScrollView.fullScroll(ScrollView.FOCUS_DOWN) }
+        return content
+    }
 
-        root.addView(Button(this).apply {
-            text = "جلب الصفحة أو تحديثها في المكتبة"
+    private fun showModelPanel() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        modelStatus.text = if (java.io.File(prefs.getString("model_path", "") ?: "").isFile)
+            "النموذج موجود على الجهاز. لن تحتاج إلى تنزيله مجدداً ما دمت لم تحذف بيانات التطبيق."
+        else "لا يوجد نموذج محفوظ حالياً. نزّله مرة واحدة."
+        panel.addView(modelStatus, matchWrap())
+        modelUrl.hint = "رابط GGUF (HTTPS)"
+        modelUrl.setText(prefs.getString("model_url", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"))
+        modelSha256.hint = "SHA-256"
+        modelSha256.setText(prefs.getString("model_sha256", "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"))
+        panel.addView(modelUrl, matchWrap())
+        panel.addView(modelSha256, matchWrap())
+        downloadModelButton.text = "تنزيل النموذج والتحقق منه"
+        downloadModelButton.setOnClickListener {
+            prefs.edit().putString("model_url", modelUrl.text.toString()).apply()
+            downloadLocalModel()
+        }
+        panel.addView(downloadModelButton, matchWrap())
+        loadModelButton.text = "تشغيل النموذج المحلي"
+        loadModelButton.setOnClickListener { startLocalModel() }
+        panel.addView(loadModelButton, matchWrap())
+        AlertDialog.Builder(this).setTitle("إدارة النموذج المحلي")
+            .setView(panel).setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun showKnowledgePanel() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
+        }
+        val importButton = Button(this).apply {
+            text = "استيراد ملف نصي"
+            setOnClickListener { openTextPicker() }
+        }
+        panel.addView(importButton, matchWrap())
+        sourceUrl.hint = "رابط صفحة عامة HTTPS"
+        panel.addView(sourceUrl, matchWrap())
+        sourceStatus.text = "إضافة صفحة إلى مكتبتك المحلية."
+        panel.addView(sourceStatus, matchWrap())
+        panel.addView(Button(this).apply {
+            text = "جلب المصدر وحفظه"
             setOnClickListener { ingestWebSource() }
         }, matchWrap())
-
-        knowledgeQuery = EditText(this).apply {
-            hint = "ابحث في الملفات التي استوردتها..."
-            textSize = 14f
-        }
-        root.addView(knowledgeQuery, matchWrap())
-
-        root.addView(Button(this).apply {
-            text = "بحث في الذاكرة المحلية"
+        knowledgeQuery.hint = "ابحث في مكتبتك"
+        panel.addView(knowledgeQuery, matchWrap())
+        panel.addView(Button(this).apply {
+            text = "بحث في المكتبة"
             setOnClickListener { searchKnowledge() }
         }, matchWrap())
+        AlertDialog.Builder(this).setTitle("المكتبة المعرفية")
+            .setView(panel).setNegativeButton("إغلاق", null).show()
+    }
 
-        root.addView(TextView(this).apply {
-            text = "مركز الموافقات"
-            textSize = 18f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, 14, 0, 4)
-        }, matchWrap())
-
-        root.addView(TextView(this).apply {
-            text = "الموافقة تسجل إذنك فقط؛ لن يُنفّذ أي إجراء حتى يُربط منفّذ آمن للأدوات."
-            textSize = 12f
-            setTextColor(0xFF77551A.toInt())
-        }, matchWrap())
-
-        root.addView(Button(this).apply {
-            text = "تحديث طلبات الموافقة"
-            setOnClickListener { refreshApprovalCenter() }
-        }, matchWrap())
-
-        approvalList = LinearLayout(this).apply {
+    private fun showSettingsPanel() {
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(4))
         }
-        root.addView(approvalList, matchWrap())
-        refreshApprovalCenter()
-
-        root.addView(TextView(this).apply {
-            text = "تعليماتك وقيودك"
-            textSize = 18f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, 14, 0, 6)
+        instructions.hint = "اكتب تعليماتك وقيودك هنا..."
+        instructions.minLines = 3
+        instructions.maxLines = 6
+        instructions.setText(prefs.getString("instructions", "") ?: "")
+        panel.addView(TextView(this).apply {
+            text = "تعليماتك محفوظة محلياً وتُضاف إلى سياق المحادثة."
+            textSize = 13f
         }, matchWrap())
-
-        instructions = EditText(this).apply {
-            hint = "اكتب القيود والتعليمات التي تريدها هنا..."
-            textSize = 14f
-            minLines = 2
-            maxLines = 4
-            gravity = Gravity.TOP or Gravity.RIGHT
-            setText(prefs.getString("instructions", "") ?: "")
-        }
-        root.addView(instructions, matchWrap())
-
-        root.addView(Button(this).apply {
-            text = "حفظ التعليمات على الجهاز"
+        panel.addView(instructions, matchWrap())
+        panel.addView(Button(this).apply {
+            text = "حفظ التعليمات"
             setOnClickListener {
                 prefs.edit().putString("instructions", instructions.text.toString()).apply()
                 database.recordAction("حفظ تعليمات المستخدم", "SUCCESS")
-                appendConversation("النظام: تم حفظ التعليمات محلياً على هذا الجهاز.\n\n")
+                appendConversation("تم حفظ تعليماتك على الجهاز.")
             }
         }, matchWrap())
+        AlertDialog.Builder(this).setTitle("الإعدادات والتعليمات")
+            .setView(panel).setNegativeButton("إغلاق", null).show()
+    }
 
-        val pageScroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(root)
-        }
-        setContentView(pageScroll)
-        sharedRuntime?.let { existing ->
-            if (existing.isModelReady()) {
-                modelRuntime = existing
-                modelStatus.text = "النموذج المحلي جاهز للاستخدام."
-            }
-        }
+    private fun showApprovalsPanel() {
+        refreshApprovalCenter()
+        AlertDialog.Builder(this).setTitle("مركز الموافقات")
+            .setView(approvalList).setNegativeButton("إغلاق", null).show()
     }
 
     private fun startLocalModel() {
@@ -348,7 +432,10 @@ class MainActivity : Activity() {
         if (generating) return
         generating = true
         sendMessageButton.isEnabled = false
-        appendConversation("أنت: $userMessage\n\nLIME AI: ")
+        conversation.append("أنت: $userMessage\\n\\nLIME AI: ")
+        addChatBubble("أنت", userMessage, true)
+        activeAssistantBubble = addChatBubble("LIME AI", "", false)
+        prefs.edit().putString("conversation", conversation.text.toString()).apply()
         uiScope.launch {
             try {
                 val memories = withContext(Dispatchers.IO) {
@@ -363,8 +450,11 @@ class MainActivity : Activity() {
                 )
                 engine.generate(prompt, maxTokens = 160).collect { token ->
                     conversation.append(token)
+                    activeAssistantBubble?.append(token)
+                    chatScrollView.post { chatScrollView.fullScroll(ScrollView.FOCUS_DOWN) }
                 }
                 conversation.append("\n\n")
+                activeAssistantBubble?.append("\n")
                 prefs.edit().putString("conversation", conversation.text.toString()).apply()
                 database.recordAction("توليد رد محلي", "SUCCESS")
             } catch (error: Exception) {
@@ -601,8 +691,10 @@ class MainActivity : Activity() {
     }
 
     private fun appendConversation(line: String) {
-        conversation.append(line)
+        if (!::conversation.isInitialized) return
+        conversation.append(line + "\\n\\n")
         prefs.edit().putString("conversation", conversation.text.toString()).apply()
+        if (::chatMessages.isInitialized) addChatBubble("LIME AI", line, false)
     }
 
     private fun matchWrap() = LinearLayout.LayoutParams(
