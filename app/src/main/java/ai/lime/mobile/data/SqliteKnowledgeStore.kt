@@ -32,6 +32,20 @@ class SqliteKnowledgeStore(private val database: LocalDatabase) : KnowledgeStore
             )
         }
 
+    override suspend fun update(document: StoredKnowledge): Boolean {
+        val values = ContentValues().apply {
+            put("title", document.title)
+            put("publisher", document.publisher)
+            put("body", document.text)
+            put("content_type", document.contentType)
+            put("content_sha256", document.contentSha256)
+            put("fetched_at", document.fetchedAtEpochMillis)
+            if (document.publishedAtEpochMillis == null) putNull("published_at")
+            else put("published_at", document.publishedAtEpochMillis)
+        }
+        return database.writableDatabase.update("source_catalog", values, "canonical_url = ?", arrayOf(document.canonicalUrl)) > 0
+    }
+
     override suspend fun insert(document: StoredKnowledge): Boolean {
         val values = ContentValues().apply {
             put("canonical_url", document.canonicalUrl)
