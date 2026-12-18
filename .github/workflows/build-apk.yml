@@ -2,7 +2,7 @@ name: Build LIME AI APK
 
 on:
   push:
-    branches: [ main, lime-core-native-spike ]
+    branches: [ main, lime-core-native-spike, lime-research-pipeline ]
   workflow_dispatch:
 
 concurrency:
