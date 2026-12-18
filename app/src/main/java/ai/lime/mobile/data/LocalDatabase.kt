@@ -34,6 +34,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(
                 canonical_url TEXT NOT NULL UNIQUE,
                 title TEXT NOT NULL,
                 publisher TEXT NOT NULL,
+                body TEXT NOT NULL,
                 content_type TEXT NOT NULL,
                 content_sha256 TEXT NOT NULL UNIQUE,
                 published_at INTEGER,
