@@ -13,7 +13,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(
     context,
     "lime_knowledge.db",
     null,
-    3
+    4
 ) {
     override fun onCreate(db: SQLiteDatabase) {
         createKnowledgeTable(db)
@@ -25,6 +25,7 @@ class LocalDatabase(context: Context) : SQLiteOpenHelper(
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createApprovalTable(db)
         if (oldVersion < 3) createSourceCatalogTable(db)
+        if (oldVersion < 4) db.execSQL("ALTER TABLE source_catalog ADD COLUMN body TEXT NOT NULL DEFAULT ''")
     }
 
     private fun createSourceCatalogTable(db: SQLiteDatabase) {
