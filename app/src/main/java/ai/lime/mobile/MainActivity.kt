@@ -286,6 +286,13 @@ class MainActivity : Activity() {
             modelStatus.text = "نزّل نموذج GGUF وتحقق من بصمته أولاً."
             return
         }
+        sharedRuntime?.let { existing ->
+            if (existing.isModelReady()) {
+                modelRuntime = existing
+                modelStatus.text = "النموذج جاهز بالفعل."
+                return
+            }
+        }
         loadModelButton.isEnabled = false
         modelStatus.text = "جارٍ تهيئة محرك llama.cpp وتحميل النموذج... قد يستغرق ذلك بعض الوقت."
         uiScope.launch {
@@ -333,13 +340,13 @@ class MainActivity : Activity() {
     private fun sendMessage(userMessage: String) {
         val engine = modelRuntime ?: sharedRuntime
         if (engine == null || !engine.isModelReady()) {
-            appendConversation("النظام: شغّل النموذج المحلي أولاً قبل إرسال الأسئلة.\\n\\n")
+            appendConversation("النظام: شغّل النموذج المحلي أولاً قبل إرسال الأسئلة.\n\n")
             return
         }
         if (generating) return
         generating = true
         sendMessageButton.isEnabled = false
-        appendConversation("أنت: $userMessage\\n\\nLIME AI: ")
+        appendConversation("أنت: $userMessage\n\nLIME AI: ")
         uiScope.launch {
             try {
                 val memories = withContext(Dispatchers.IO) {
@@ -355,11 +362,11 @@ class MainActivity : Activity() {
                 engine.generate(prompt, maxTokens = 160).collect { token ->
                     conversation.append(token)
                 }
-                conversation.append("\\n\\n")
+                conversation.append("\n\n")
                 prefs.edit().putString("conversation", conversation.text.toString()).apply()
                 database.recordAction("توليد رد محلي", "SUCCESS")
             } catch (error: Exception) {
-                conversation.append("\\n[تعذر التوليد: " + (error.message ?: error.javaClass.simpleName) + "]\\n\\n")
+                conversation.append("\n[تعذر التوليد: " + (error.message ?: error.javaClass.simpleName) + "]\n\n")
                 prefs.edit().putString("conversation", conversation.text.toString()).apply()
                 database.recordAction("توليد رد محلي", "FAILED:${error.javaClass.simpleName}")
                 modelStatus.text = "حدث خطأ أثناء التوليد: " + (error.message ?: error.javaClass.simpleName)
