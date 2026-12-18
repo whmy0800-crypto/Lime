@@ -551,8 +551,7 @@ class MainActivity : Activity() {
             return
         }
         if (useRemote && !routeRemote) {
-            appendConversation("النظام: " + decision.reason + " تم إلغاء الإرسال السحابي.\n\n")
-            return
+            appendConversation("النظام: " + decision.reason + " سيتم استخدام النموذج المحلي بدلاً منه.\n\n")
         }
         generating = true
         sendMessageButton.isEnabled = false
