@@ -55,15 +55,17 @@ class KnowledgeIngestionTest {
     @Test fun refreshUpdatesChangedPageContent() = runBlocking {
         val store = FakeStore()
         var body = "old text"
+        var fetchedAt = 100L
         val pipeline = IngestionPipeline(DocumentFetcher {
-            SourceDocument(it, "Title", "Publisher", body, "text/plain", 100L)
+            SourceDocument(it, "Title", "Publisher", body, "text/plain", fetchedAt)
         }, store)
         assertEquals(IngestionStatus.STORED, pipeline.ingest("https://example.com/news", 150L).status)
         body = "new and updated text"
+        fetchedAt = 200L
         val refreshed = pipeline.ingest("https://example.com/news", 250L, refreshExisting = true)
         assertEquals(IngestionStatus.UPDATED, refreshed.status)
         assertEquals("new and updated text", store.urls.values.single().text)
-        assertEquals(100L, store.urls.values.single().fetchedAtEpochMillis)
+        assertEquals(200L, store.urls.values.single().fetchedAtEpochMillis)
     }
 
     @Test fun rejectsUnsupportedTypesAndOversizedText() = runBlocking {
