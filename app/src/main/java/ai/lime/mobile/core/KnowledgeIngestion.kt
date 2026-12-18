@@ -18,7 +18,7 @@ data class StoredKnowledge(
     val contentType: String, val contentSha256: String, val fetchedAtEpochMillis: Long,
     val publishedAtEpochMillis: Long?
 )
-enum class IngestionStatus { STORED, DUPLICATE_URL, DUPLICATE_CONTENT, REJECTED }
+enum class IngestionStatus { STORED, UPDATED, DUPLICATE_URL, DUPLICATE_CONTENT, REJECTED }
 data class IngestionResult(
     val status: IngestionStatus, val canonicalUrl: String?, val contentSha256: String?, val reason: String
 )
@@ -27,6 +27,7 @@ interface KnowledgeStore {
     suspend fun findByCanonicalUrl(url: String): StoredKnowledge?
     suspend fun findByContentHash(hash: String): StoredKnowledge?
     suspend fun insert(document: StoredKnowledge): Boolean
+    suspend fun update(document: StoredKnowledge): Boolean
 }
 
 /** Stable source identity; removes fragments and common analytics parameters. */
@@ -50,12 +51,13 @@ class IngestionPipeline(
     private val fetcher: DocumentFetcher, private val store: KnowledgeStore,
     private val maxTextChars: Int = 1_000_000, private val timeoutMillis: Long = 30_000
 ) {
-    suspend fun ingest(url: String, nowEpochMillis: Long): IngestionResult {
+    suspend fun ingest(url: String, nowEpochMillis: Long, refreshExisting: Boolean = false): IngestionResult {
         val canonical = try { SourceCatalog.canonicalize(url) }
         catch (e: Exception) {
             return IngestionResult(IngestionStatus.REJECTED, null, null, e.message ?: "Invalid URL")
         }
-        if (store.findByCanonicalUrl(canonical) != null)
+        val existing = store.findByCanonicalUrl(canonical)
+        if (existing != null && !refreshExisting)
             return IngestionResult(IngestionStatus.DUPLICATE_URL, canonical, null, "Source URL already exists")
 
         return try {
@@ -74,14 +76,22 @@ class IngestionPipeline(
                 require(fetched.publishedAtEpochMillis == null || fetched.publishedAtEpochMillis <= nowEpochMillis) { "Publication date is in the future" }
                 val hash = MessageDigest.getInstance("SHA-256").digest(body.toByteArray(Charsets.UTF_8))
                     .joinToString("") { "%02x".format(it) }
-                if (store.findByContentHash(hash) != null)
-                    return@withTimeout IngestionResult(IngestionStatus.DUPLICATE_CONTENT, canonical, hash, "Identical text is already stored")
-                val saved = store.insert(StoredKnowledge(
+                val sameContent = store.findByContentHash(hash)
+                if (sameContent != null && sameContent.canonicalUrl != canonical)
+                    return@withTimeout IngestionResult(IngestionStatus.DUPLICATE_CONTENT, canonical, hash, "Identical text is already stored from another URL")
+                val record = StoredKnowledge(
                     canonical, fetched.title.trim(), fetched.publisher.trim(), body, type, hash,
                     fetched.fetchedAtEpochMillis, fetched.publishedAtEpochMillis
-                ))
-                IngestionResult(if (saved) IngestionStatus.STORED else IngestionStatus.DUPLICATE_URL,
-                    canonical, hash, if (saved) "Stored with source provenance" else "Source already stored")
+                )
+                val saved = if (existing != null) store.update(record) else store.insert(record)
+                IngestionResult(
+                    if (!saved) IngestionStatus.DUPLICATE_URL else if (existing != null) IngestionStatus.UPDATED else IngestionStatus.STORED,
+                    canonical, hash, when {
+                        !saved -> "Source already stored"
+                        existing != null -> "Source content and verification timestamp updated"
+                        else -> "Stored with source provenance"
+                    }
+                )
             }
         } catch (e: CancellationException) {
             throw e
