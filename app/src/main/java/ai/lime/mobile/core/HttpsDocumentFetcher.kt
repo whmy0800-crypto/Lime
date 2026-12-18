@@ -113,23 +113,41 @@ class HttpsDocumentFetcher(
                 setRequestProperty("User-Agent", userAgent)
             }
             val loaded = try {
-                if (connection.responseCode == 200) {
-                    connection.inputStream.bufferedReader().useLines { lines ->
-                        val result = mutableListOf<Rule>()
-                        var applies = false
-                        lines.forEach { line ->
-                            val clean = line.substringBefore("#").trim()
-                            val key = clean.substringBefore(":", "").trim().lowercase(Locale.ROOT)
-                            val value = clean.substringAfter(":", "").trim()
-                            when (key) {
-                                "user-agent" -> applies = value == "*" || value.equals("LIME-AI-Research", true)
-                                "disallow" -> if (applies && value.isNotEmpty()) result += Rule(false, value)
-                                "allow" -> if (applies && value.isNotEmpty()) result += Rule(true, value)
+                val robotsStatus = connection.responseCode
+                when {
+                    robotsStatus == 200 -> {
+                        val bytes = connection.inputStream.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(4096)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 256 * 1024) { "robots.txt exceeds size limit" }
+                                output.write(buffer, 0, count)
                             }
+                            output.toByteArray()
                         }
-                        result
+                        bytes.toString(Charsets.UTF_8).lineSequence().let { lines ->
+                            val result = mutableListOf<Rule>()
+                            var applies = false
+                            lines.forEach { line ->
+                                val clean = line.substringBefore("#").trim()
+                                val key = clean.substringBefore(":", "").trim().lowercase(Locale.ROOT)
+                                val value = clean.substringAfter(":", "").trim()
+                                when (key) {
+                                    "user-agent" -> applies = value == "*" || value.equals("LIME-AI-Research", true)
+                                    "disallow" -> if (applies && value.isNotEmpty()) result += Rule(false, value)
+                                    "allow" -> if (applies && value.isNotEmpty()) result += Rule(true, value)
+                                }
+                            }
+                            result
+                        }
                     }
-                } else emptyList()
+                    robotsStatus in 400..499 -> emptyList()
+                    else -> error("Cannot verify robots.txt policy (HTTP " + robotsStatus + ")")
+                }
             } finally { connection.disconnect() }
             robotsCache[origin] = System.currentTimeMillis() to loaded
             loaded
