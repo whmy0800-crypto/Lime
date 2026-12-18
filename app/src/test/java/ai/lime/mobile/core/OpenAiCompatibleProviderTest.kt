@@ -1,0 +1,30 @@
+package ai.lime.mobile.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class OpenAiCompatibleProviderTest {
+    @Test fun rejectsNonHttpsEndpoint() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleProvider("http://example.com/v1", "model", "secret")
+        }
+    }
+
+    @Test fun rejectsBlankModel() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleProvider("https://example.com/v1", " ", "secret")
+        }
+    }
+
+    @Test fun rejectsBlankApiKey() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAiCompatibleProvider("https://example.com/v1", "model", " ")
+        }
+    }
+
+    @Test fun acceptsHttpsCompatibleEndpoint() {
+        val provider = OpenAiCompatibleProvider("https://example.com/v1", "model", "secret")
+        assertEquals("openai-compatible", provider.id)
+    }
+}
