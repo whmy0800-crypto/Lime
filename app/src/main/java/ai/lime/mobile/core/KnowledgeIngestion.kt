@@ -2,6 +2,7 @@ package ai.lime.mobile.core
 
 import java.net.URI
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
@@ -70,6 +71,7 @@ class IngestionPipeline(
                 require(body.isNotEmpty()) { "No readable text was extracted" }
                 require(body.length <= maxTextChars) { "Document exceeds the text limit" }
                 require(fetched.fetchedAtEpochMillis in 1..nowEpochMillis) { "Invalid fetch timestamp" }
+                require(fetched.publishedAtEpochMillis == null || fetched.publishedAtEpochMillis <= nowEpochMillis) { "Publication date is in the future" }
                 val hash = MessageDigest.getInstance("SHA-256").digest(body.toByteArray(Charsets.UTF_8))
                     .joinToString("") { "%02x".format(it) }
                 if (store.findByContentHash(hash) != null)
@@ -81,6 +83,8 @@ class IngestionPipeline(
                 IngestionResult(if (saved) IngestionStatus.STORED else IngestionStatus.DUPLICATE_URL,
                     canonical, hash, if (saved) "Stored with source provenance" else "Source already stored")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             IngestionResult(IngestionStatus.REJECTED, canonical, null, e.message ?: "Ingestion failed")
         }
