@@ -117,7 +117,7 @@ class MainActivity : Activity() {
         chatScrollView = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            addView(chatMessages, ScrollView.LayoutParams(
+            addView(chatMessages, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
