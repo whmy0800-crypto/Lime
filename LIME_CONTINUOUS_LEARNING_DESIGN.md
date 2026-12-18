@@ -71,5 +71,22 @@ Use Android-supported scheduling and obey battery/network constraints. Default r
 8. Improvement Lab with versioned tests and rollback.
 9. Optional model adaptation only after reliable benchmarks and explicit approval.
 
-## Current implementation boundary
-The current project has an Android shell, local persistence, a basic knowledge store/search, policy/tool registry, model-download validation, and experimental evidence/research coordination. This document is a target specification. Do not describe the complete continuous-learning system, internet ingestion, semantic index, autonomous scheduler, or self-improvement lab as implemented until code and tests exist and pass.
+## Current implementation boundary (updated 2026-12-18)
+Implemented on the experimental `lime-research-pipeline` branch:
+- Source URL canonicalization for HTTPS links, tracking-parameter removal, and stable URL identity.
+- A bounded ingestion pipeline with content-type/size/date checks, SHA-256 deduplication, cancellation propagation, and optional refresh of an existing URL.
+- SQLite source catalog storing canonical URL, title, publisher, extracted body, content type, content hash, publication date, and fetch timestamp.
+- SQLite adapter for source insertion, lookup, content-hash deduplication, and refresh updates.
+- User-triggered Android UI for fetching a public HTTPS page, displaying the result, refreshing an existing source, and searching saved web content alongside imported text files.
+- A conservative HTTP fetcher with manual HTTPS-only redirects, public-host checks, robots.txt checks, bounded page size/timeouts, and basic HTML text/metadata extraction.
+- Unit tests for URL normalization, HTTPS rejection, source deduplication, provenance, content limits, and source refresh.
+
+Still not implemented or not yet verified:
+- Automatic internet discovery/search providers and unattended continuous learning.
+- Full RFC-compliant robots parsing, comprehensive HTML parsing, PDF/DOCX/OCR ingestion, language detection, chunking, embeddings, vector/hybrid search, and semantic reranking.
+- A real claim-to-passage entailment model; the evidence gate must not be mistaken for a truth oracle.
+- Scheduled refresh/background jobs, resource governor, Approval Center UI, and the self-improvement lab.
+- A working local LLM runtime integrated into chat.
+- A passing CI run for the latest source-ingestion commits and testing on the target phone.
+
+This branch is experimental. Do not merge it into `main` or claim an installable APK is ready until the latest CI run completes all unit tests and APK build steps successfully.
