@@ -1,8 +1,12 @@
 package ai.lime.mobile
 
 import android.app.Activity
+import android.content.Intent
+import android.database.Cursor
+import android.net.Uri
 import android.os.Bundle
 import android.graphics.Typeface
+import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -10,11 +14,19 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import ai.lime.mobile.data.LocalDatabase
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("lime_local", MODE_PRIVATE) }
+    private val database by lazy { LocalDatabase(this) }
     private lateinit var conversation: TextView
     private lateinit var instructions: EditText
+    private lateinit var knowledgeQuery: EditText
+
+    companion object {
+        private const val REQUEST_IMPORT_TEXT = 101
+        private const val MAX_IMPORT_CHARS = 1_000_000
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,7 +59,7 @@ class MainActivity : Activity() {
         root.addView(subtitle, matchWrap())
 
         val status = TextView(this).apply {
-            text = "الحالة: الواجهة الأساسية قيد التطوير — لم يتم ربط نموذج ذكاء اصطناعي بعد."
+            text = "الحالة: الواجهة الأساسية تعمل. محرك الذكاء الاصطناعي المحلي لم يُربط بعد."
             textSize = 13f
             setTextColor(0xFF77551A.toInt())
             setPadding(12, 12, 12, 12)
@@ -61,9 +73,7 @@ class MainActivity : Activity() {
             setPadding(14, 14, 14, 14)
             text = prefs.getString("conversation", "ابدأ محادثة جديدة مع LIME AI.\n") ?: ""
         }
-        val chatScroll = ScrollView(this).apply {
-            addView(conversation)
-        }
+        val chatScroll = ScrollView(this).apply { addView(conversation) }
         root.addView(chatScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
@@ -77,7 +87,7 @@ class MainActivity : Activity() {
         }
         root.addView(message, matchWrap())
 
-        val send = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "إضافة الرسالة"
             setOnClickListener {
                 val value = message.text.toString().trim()
@@ -87,16 +97,30 @@ class MainActivity : Activity() {
                     message.text.clear()
                 }
             }
-        }
-        root.addView(send, matchWrap())
+        }, matchWrap())
 
-        val settingsTitle = TextView(this).apply {
+        root.addView(Button(this).apply {
+            text = "استيراد ملف نصي إلى الذاكرة"
+            setOnClickListener { openTextPicker() }
+        }, matchWrap())
+
+        knowledgeQuery = EditText(this).apply {
+            hint = "ابحث في الملفات التي استوردتها..."
+            textSize = 14f
+        }
+        root.addView(knowledgeQuery, matchWrap())
+
+        root.addView(Button(this).apply {
+            text = "بحث في الذاكرة المحلية"
+            setOnClickListener { searchKnowledge() }
+        }, matchWrap())
+
+        root.addView(TextView(this).apply {
             text = "تعليماتك وقيودك"
             textSize = 18f
             setTypeface(null, Typeface.BOLD)
-            setPadding(0, 16, 0, 6)
-        }
-        root.addView(settingsTitle, matchWrap())
+            setPadding(0, 14, 0, 6)
+        }, matchWrap())
 
         instructions = EditText(this).apply {
             hint = "اكتب القيود والتعليمات التي تريدها هنا..."
@@ -108,16 +132,75 @@ class MainActivity : Activity() {
         }
         root.addView(instructions, matchWrap())
 
-        val save = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "حفظ التعليمات على الجهاز"
             setOnClickListener {
                 prefs.edit().putString("instructions", instructions.text.toString()).apply()
+                database.recordAction("حفظ تعليمات المستخدم", "SUCCESS")
                 appendConversation("النظام: تم حفظ التعليمات محلياً على هذا الجهاز.\n\n")
             }
-        }
-        root.addView(save, matchWrap())
+        }, matchWrap())
 
         setContentView(root)
+    }
+
+    private fun openTextPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/*"
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_TEXT)
+    }
+
+    @Deprecated("Uses the platform document picker result callback for broad Android compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_IMPORT_TEXT || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                it.readText().take(MAX_IMPORT_CHARS)
+            } ?: ""
+            if (text.isBlank()) {
+                appendConversation("النظام: الملف فارغ أو تعذرت قراءة محتواه.\n\n")
+                return
+            }
+            val name = getDisplayName(uri) ?: "مستند مستورد"
+            val id = database.saveKnowledge(name, text, uri.toString())
+            database.recordAction("استيراد ملف نصي: $name", "SAVED:$id")
+            appendConversation("النظام: استوردت الملف «$name» وحفظت محتواه في الذاكرة المحلية.\n\n")
+        } catch (exception: Exception) {
+            database.recordAction("استيراد ملف", "FAILED:${exception.javaClass.simpleName}")
+            appendConversation("النظام: تعذر استيراد الملف. تحقق من أنه ملف نصي قابل للقراءة.\n\n")
+        }
+    }
+
+    private fun getDisplayName(uri: Uri): String? {
+        var name: String? = null
+        val cursor: Cursor? = contentResolver.query(uri, null, null, null, null)
+        cursor?.use {
+            val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && it.moveToFirst()) name = it.getString(index)
+        }
+        return name
+    }
+
+    private fun searchKnowledge() {
+        val query = knowledgeQuery.text.toString().trim()
+        if (query.isEmpty()) {
+            appendConversation("النظام: اكتب كلمة للبحث أولاً.\n\n")
+            return
+        }
+        val results = database.searchKnowledge(query)
+        if (results.isEmpty()) {
+            appendConversation("نتيجة البحث: لم أعثر على نص مطابق في الذاكرة المحلية.\n\n")
+        } else {
+            appendConversation("نتائج الذاكرة المحلية (${results.size}):\n")
+            results.forEach { entry ->
+                appendConversation("• ${entry.title}\n${entry.body.take(500)}\n\n")
+            }
+        }
+        database.recordAction("بحث في الذاكرة", "RESULTS:${results.size}")
     }
 
     private fun appendConversation(line: String) {
