@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         root.addView(sourceStatus, matchWrap())
 
         root.addView(Button(this).apply {
-            text = "جلب الصفحة وحفظها في المكتبة"
+            text = "جلب الصفحة أو تحديثها في المكتبة"
             setOnClickListener { ingestWebSource() }
         }, matchWrap())
 
@@ -287,7 +287,7 @@ class MainActivity : Activity() {
         uiScope.launch {
             val result = runCatching {
                 val pipeline = IngestionPipeline(HttpsDocumentFetcher(), SqliteKnowledgeStore(database))
-                withContext(Dispatchers.IO) { pipeline.ingest(url, System.currentTimeMillis()) }
+                withContext(Dispatchers.IO) { pipeline.ingest(url, System.currentTimeMillis(), refreshExisting = true) }
             }.getOrElse {
                 sourceStatus.text = "تعذر جلب الصفحة: " + (it.message ?: "خطأ غير معروف")
                 database.recordAction("جلب مصدر ويب", "FAILED")
