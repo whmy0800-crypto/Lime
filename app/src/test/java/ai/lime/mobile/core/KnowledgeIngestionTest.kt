@@ -10,6 +10,14 @@ class KnowledgeIngestionTest {
         val hashes = mutableMapOf<String, StoredKnowledge>()
         override suspend fun findByCanonicalUrl(url: String) = urls[url]
         override suspend fun findByContentHash(hash: String) = hashes[hash]
+        override suspend fun update(document: StoredKnowledge): Boolean {
+            if (!urls.containsKey(document.canonicalUrl)) return false
+            val old = urls[document.canonicalUrl]!!
+            hashes.remove(old.contentSha256)
+            urls[document.canonicalUrl] = document
+            hashes[document.contentSha256] = document
+            return true
+        }
         override suspend fun insert(document: StoredKnowledge): Boolean {
             if (urls.containsKey(document.canonicalUrl)) return false
             urls[document.canonicalUrl] = document
@@ -44,6 +52,20 @@ class KnowledgeIngestionTest {
         assertEquals(IngestionStatus.DUPLICATE_URL, pipeline.ingest(record.canonicalUrl, 20L).status)
         assertFalse(fetched)
     }
+    @Test fun refreshUpdatesChangedPageContent() = runBlocking {
+        val store = FakeStore()
+        var body = "old text"
+        val pipeline = IngestionPipeline(DocumentFetcher {
+            SourceDocument(it, "Title", "Publisher", body, "text/plain", 100L)
+        }, store)
+        assertEquals(IngestionStatus.STORED, pipeline.ingest("https://example.com/news", 150L).status)
+        body = "new and updated text"
+        val refreshed = pipeline.ingest("https://example.com/news", 250L, refreshExisting = true)
+        assertEquals(IngestionStatus.UPDATED, refreshed.status)
+        assertEquals("new and updated text", store.urls.values.single().text)
+        assertEquals(100L, store.urls.values.single().fetchedAtEpochMillis)
+    }
+
     @Test fun rejectsUnsupportedTypesAndOversizedText() = runBlocking {
         val store = FakeStore()
         val pdf = IngestionPipeline(DocumentFetcher {
