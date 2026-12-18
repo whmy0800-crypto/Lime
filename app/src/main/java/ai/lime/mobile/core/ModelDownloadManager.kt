@@ -84,6 +84,13 @@ class ModelDownloadManager(
             if (total > maxBytes) {
                 return ModelDownloadResult(false, error = "حجم النموذج يتجاوز الحد الآمن البالغ 2 GB.")
             }
+            val availableBytes = modelsDirectory.usableSpace
+            val reservedBytes = 64L * 1024L * 1024L
+            if (availableBytes <= reservedBytes ||
+                (total > 0L && total > availableBytes - reservedBytes)
+            ) {
+                return ModelDownloadResult(false, error = "المساحة الحرة غير كافية لتنزيل النموذج مع ترك مساحة احتياطية.")
+            }
 
             val digest = MessageDigest.getInstance("SHA-256")
             var copied = 0L
@@ -94,8 +101,8 @@ class ModelDownloadManager(
                         val count = input.read(buffer)
                         if (count < 0) break
                         copied += count
-                        if (copied > maxBytes) {
-                            throw IllegalStateException("حجم الملف تجاوز الحد الآمن البالغ 2 GB.")
+                        if (copied > maxBytes || copied > availableBytes - reservedBytes) {
+                            throw IllegalStateException("تجاوز التنزيل الحد الآمن للحجم أو المساحة الحرة.")
                         }
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
@@ -124,12 +131,19 @@ class ModelDownloadManager(
             val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_")
                 .take(100).let { if (it.endsWith(".gguf", true)) it else "lime-model.gguf" }
             val destination = File(modelsDirectory, safeName)
-            if (destination.exists() && !destination.delete()) {
-                return ModelDownloadResult(false, error = "تعذر استبدال ملف النموذج السابق.")
+            val backup = File(modelsDirectory, "$safeName.previous")
+            if (backup.exists() && !backup.delete()) {
+                return ModelDownloadResult(false, error = "تعذر تنظيف النسخة الاحتياطية القديمة.")
+            }
+            val hadPrevious = destination.exists()
+            if (hadPrevious && !destination.renameTo(backup)) {
+                return ModelDownloadResult(false, error = "تعذر تجهيز استبدال النموذج السابق.")
             }
             if (!tempFile.renameTo(destination)) {
+                if (hadPrevious) backup.renameTo(destination)
                 return ModelDownloadResult(false, error = "تعذر حفظ النموذج في مساحة التطبيق.")
             }
+            if (backup.exists()) backup.delete()
             return ModelDownloadResult(true, destination, actualHash)
         } catch (exception: Exception) {
             return ModelDownloadResult(
