@@ -138,6 +138,7 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Native library loaded! System info: \n${systemInfo()}")
 
             } catch (e: Exception) {
+                _state.value = InferenceEngine.State.Error(e)
                 Log.e(TAG, "Failed to load native library", e)
                 throw e
             }
