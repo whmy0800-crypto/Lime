@@ -44,9 +44,13 @@ class OpenAiCompatibleProvider(
                 val body = JSONObject()
                     .put("model", model)
                     .put("stream", true)
-                    .put("messages", JSONArray().put(
-                        JSONObject().put("role", "user").put("content", prompt)
-                    ))
+                    .put("messages", JSONArray()
+                        .put(JSONObject().put("role", "system").put(
+                            "content",
+                            "أنت LIME AI. أجب بدقة ووضوح باللغة التي يستخدمها المستخدم. لا تختلق مصادر أو حقائق، وصرّح بعدم اليقين عند الحاجة."
+                        ))
+                        .put(JSONObject().put("role", "user").put("content", prompt))
+                    )
                     .toString()
                 connection!!.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val status = connection!!.responseCode
