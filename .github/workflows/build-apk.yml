@@ -39,13 +39,55 @@ jobs:
           gradle-version: '8.9'
 
       - name: Run unit tests before packaging
-        run: gradle --no-daemon testDebugUnitTest
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            set +e
+            gradle --no-daemon testDebugUnitTest 2>&1 | tee /tmp/lime-gradle-tests.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if grep -Eqi '429|Too Many Requests|502|503|504|temporarily unavailable' /tmp/lime-gradle-tests.log && [ "$attempt" -lt 4 ]; then
+              echo "Temporary dependency/network failure; retry $attempt/4"
+              sleep $((attempt * 20))
+            else
+              exit "$status"
+            fi
+          done
 
       - name: Compile native llama.cpp engine
-        run: gradle --no-daemon :app:externalNativeBuildDebug
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            set +e
+            gradle --no-daemon :app:externalNativeBuildDebug 2>&1 | tee /tmp/lime-gradle-native.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if grep -Eqi '429|Too Many Requests|502|503|504|temporarily unavailable' /tmp/lime-gradle-native.log && [ "$attempt" -lt 4 ]; then
+              echo "Temporary dependency/network failure; retry $attempt/4"
+              sleep $((attempt * 20))
+            else
+              exit "$status"
+            fi
+          done
 
       - name: Assemble APK only after validation passes
-        run: gradle --no-daemon assembleDebug
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            set +e
+            gradle --no-daemon assembleDebug 2>&1 | tee /tmp/lime-gradle-apk.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if grep -Eqi '429|Too Many Requests|502|503|504|temporarily unavailable' /tmp/lime-gradle-apk.log && [ "$attempt" -lt 4 ]; then
+              echo "Temporary dependency/network failure; retry $attempt/4"
+              sleep $((attempt * 20))
+            else
+              exit "$status"
+            fi
+          done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
