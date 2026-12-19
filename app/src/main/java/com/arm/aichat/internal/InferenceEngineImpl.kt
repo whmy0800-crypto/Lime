@@ -113,6 +113,7 @@ internal class InferenceEngineImpl private constructor(
         MutableStateFlow<InferenceEngine.State>(InferenceEngine.State.Uninitialized)
     override val state: StateFlow<InferenceEngine.State> = _state.asStateFlow()
 
+    @Volatile private var nativeInitialized = false
     private var _readyForSystemPrompt = false
     @Volatile
     private var _cancelGeneration = false
@@ -134,6 +135,7 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading native library...")
                 System.loadLibrary("ai-chat")
                 init(nativeLibDir)
+                nativeInitialized = true
                 _state.value = InferenceEngine.State.Initialized
                 Log.i(TAG, "Native library loaded! System info: \n${systemInfo()}")
 
@@ -232,7 +234,7 @@ internal class InferenceEngineImpl private constructor(
             processUserPrompt(message, predictLength).let { result ->
                 if (result != 0) {
                     Log.e(TAG, "Failed to process user prompt: $result")
-                    return@flow
+                    throw IOException("تعذر تجهيز الرسالة للنموذج المحلي (رمز $result). أعد تشغيل النموذج.")
                 }
             }
 
@@ -297,6 +299,10 @@ internal class InferenceEngineImpl private constructor(
 
                 is InferenceEngine.State.Error -> {
                     Log.i(TAG, "Resetting error states...")
+                    if (nativeInitialized) {
+                        runCatching { unload() }
+                    }
+                    _readyForSystemPrompt = false
                     _state.value = InferenceEngine.State.Initialized
                     Log.i(TAG, "States reset!")
                     Unit
