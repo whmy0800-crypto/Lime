@@ -15,7 +15,7 @@ LIME AI is a local-first Android assistant project. The current app is an experi
 
 ## Important capability limits
 
-- The default Qwen2.5 1.5B Q4 model is a small local model. It will not match GPT-class cloud models in reasoning, knowledge, writing quality or reliability. UI work cannot remove that model limitation.
+- The default Qwen2.5 3B Instruct Q4_K_M model is a compact local model. It will not match GPT-class cloud models in reasoning, knowledge, writing quality or reliability. UI work cannot remove that model limitation.
 - An initial optional hybrid provider path is implemented: local inference or a user-configured OpenAI-compatible HTTPS streaming endpoint. Cloud mode requires an explicit per-message confirmation. Only the current message is sent; previous conversation history, local memories and imported files are excluded from cloud requests. The API key is encrypted with an Android Keystore AES-GCM key; no key is bundled.
 - Knowledge retrieval is currently keyword-based SQLite search, not a mature semantic RAG system.
 - Research ingestion fetches a supplied HTTPS URL; autonomous discovery/search-provider integration and robust claim verification are still incomplete.
@@ -25,7 +25,7 @@ LIME AI is a local-first Android assistant project. The current app is an experi
 
 ## Build and test
 
-GitHub Actions runs testDebugUnitTest and assembleDebug, then uploads a debug APK artifact. Install only a successful artifact from the chat-redesign branch after confirming its commit.
+GitHub Actions runs testDebugUnitTest and assembleDebug, then uploads a debug APK artifact. Install only a successful artifact from the lime-hybrid-validation branch after confirming its commit.
 
 ## Privacy and control
 
