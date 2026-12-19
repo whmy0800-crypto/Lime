@@ -17,8 +17,13 @@ class LimeLlamaRuntime(context: Context) {
         require(modelPath.isNotBlank()) { "Model path is empty" }
         val modelFile = File(modelPath)
         require(modelFile.isFile && modelFile.canRead()) { "ملف النموذج غير موجود أو لا يمكن قراءته." }
-        val ready = engine.state.first { it is State.Initialized || it is State.Error }
-        if (ready is State.Error) throw ready.exception
+        var ready = engine.state.first { it is State.Initialized || it is State.Error }
+        if (ready is State.Error) {
+            // A previous model attempt may have failed. Reset the engine before retrying.
+            engine.cleanUp()
+            ready = engine.state.first { it is State.Initialized || it is State.Error }
+            if (ready is State.Error) throw ready.exception
+        }
         engine.loadModel(modelPath)
         engine.setSystemPrompt(systemPrompt)
     }
