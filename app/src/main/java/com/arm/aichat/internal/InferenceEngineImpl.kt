@@ -88,7 +88,7 @@ internal class InferenceEngineImpl private constructor(
     @FastNative
     private external fun prepare(): Int
 
-    @FastNative
+    // This JNI call acquires a mutex and allocates a Java string; it must not use FastNative.
     private external fun lastNativeError(): String
 
     @FastNative
