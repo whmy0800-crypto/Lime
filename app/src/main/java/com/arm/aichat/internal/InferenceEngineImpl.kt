@@ -167,12 +167,20 @@ internal class InferenceEngineImpl private constructor(
                 Log.i(TAG, "Loading model... \n$pathToModel")
                 _readyForSystemPrompt = false
                 _state.value = InferenceEngine.State.LoadingModel
-                load(pathToModel).let {
-                    // TODO-han.yin: find a better way to pass other error codes
-                    if (it != 0) throw UnsupportedArchitectureException()
+                val loadResult = load(pathToModel)
+                if (loadResult != 0) {
+                    throw IOException(
+                        "تعذر فتح ملف GGUF داخل محرك llama.cpp (رمز التحميل: $loadResult). " +
+                            "قد يكون الملف غير مكتمل، أو بصيغة غير مدعومة، أو تعذرت تهيئة الذاكرة. " +
+                            "لم يتم تأكيد سبب الفشل بعد."
+                    )
                 }
-                prepare().let {
-                    if (it != 0) throw IOException("Failed to prepare resources")
+                val prepareResult = prepare()
+                if (prepareResult != 0) {
+                    throw IOException(
+                        "تم فتح ملف النموذج، لكن فشلت تهيئة ذاكرة التشغيل (رمز التهيئة: $prepareResult). " +
+                            "أغلق التطبيقات الأخرى ثم أعد المحاولة."
+                    )
                 }
                 Log.i(TAG, "Model loaded!")
                 _readyForSystemPrompt = true
