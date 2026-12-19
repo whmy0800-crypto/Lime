@@ -175,8 +175,8 @@ internal class InferenceEngineImpl private constructor(
                     val nativeDetail = runCatching { lastNativeError().trim() }.getOrDefault("")
                     throw IOException(
                         "تعذر فتح ملف GGUF داخل محرك llama.cpp (رمز التحميل: $loadResult)." +
-                            if (nativeDetail.isNotBlank()) "\\nتفاصيل المحرك: $nativeDetail"
-                            else "\\nلم يسجل المحرك تفاصيل إضافية؛ قد يكون السبب ذاكرة غير كافية أو ملفاً غير صالح."
+                            if (nativeDetail.isNotBlank()) "\nتفاصيل المحرك: $nativeDetail"
+                            else "\nلم يسجل المحرك تفاصيل إضافية؛ قد يكون السبب ذاكرة غير كافية أو ملفاً غير صالح."
                     )
                 }
                 val prepareResult = prepare()
@@ -190,8 +190,8 @@ internal class InferenceEngineImpl private constructor(
                     }
                     throw IOException(
                         "تم فتح ملف النموذج، لكن $phase (رمز التهيئة: $prepareResult)." +
-                            if (nativeDetail.isNotBlank()) "\\nتفاصيل المحرك: $nativeDetail"
-                            else "\\nأغلق التطبيقات الأخرى وأعد المحاولة."
+                            if (nativeDetail.isNotBlank()) "\nتفاصيل المحرك: $nativeDetail"
+                            else "\nأغلق التطبيقات الأخرى وأعد المحاولة."
                     )
                 }
                 Log.i(TAG, "Model loaded!")
