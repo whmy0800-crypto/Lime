@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "ai.lime.mobile"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 34
         versionCode = 4
         versionName = "0.4.0"
 
