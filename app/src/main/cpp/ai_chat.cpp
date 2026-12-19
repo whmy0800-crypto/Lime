@@ -4,6 +4,7 @@
 #include <cmath>
 #include <string>
 #include <unistd.h>
+#include <mutex>
 #include <sampling.h>
 
 #include "logging.h"
@@ -38,12 +39,25 @@ static llama_context                    * g_context;
 static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
 static common_sampler                   * g_sampler;
+static std::mutex g_native_error_mutex;
+static std::string g_last_native_error;
+
+static void aichat_capture_log(enum ggml_log_level level, const char * text, void * user_data) {
+    aichat_android_log_callback(level, text, user_data);
+    if (level == GGML_LOG_LEVEL_ERROR || level == GGML_LOG_LEVEL_WARN) {
+        std::lock_guard<std::mutex> lock(g_native_error_mutex);
+        g_last_native_error.append(text ? text : "");
+        if (g_last_native_error.size() > 6000) {
+            g_last_native_error.erase(0, g_last_native_error.size() - 6000);
+        }
+    }
+}
 
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unused*/, jstring nativeLibDir) {
     // Set llama log handler to Android
-    llama_log_set(aichat_android_log_callback, nullptr);
+    llama_log_set(aichat_capture_log, nullptr);
 
     // Loading all CPU backend variants
     const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
@@ -57,8 +71,19 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
 }
 
 extern "C"
+JNIEXPORT jstring JNICALL
+Java_com_arm_aichat_internal_InferenceEngineImpl_lastNativeError(JNIEnv *env, jobject /*unused*/) {
+    std::lock_guard<std::mutex> lock(g_native_error_mutex);
+    return env->NewStringUTF(g_last_native_error.c_str());
+}
+
+extern "C"
 JNIEXPORT jint JNICALL
 Java_com_arm_aichat_internal_InferenceEngineImpl_load(JNIEnv *env, jobject, jstring jmodel_path) {
+    {
+        std::lock_guard<std::mutex> lock(g_native_error_mutex);
+        g_last_native_error.clear();
+    }
     llama_model_params model_params = llama_model_default_params();
 
     const auto *model_path = env->GetStringUTFChars(jmodel_path, 0);
@@ -118,7 +143,22 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobje
     g_context = context;
     g_batch = common_batch(context);
     g_chat_templates = common_chat_templates_init(g_model, "");
+    if (!g_chat_templates) {
+        LOGe("%s: failed to initialize model chat template", __func__);
+        llama_free(g_context);
+        g_context = nullptr;
+        g_batch = common_batch();
+        return 2;
+    }
     g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
+    if (!g_sampler) {
+        LOGe("%s: failed to initialize token sampler", __func__);
+        g_chat_templates.reset();
+        llama_free(g_context);
+        g_context = nullptr;
+        g_batch = common_batch();
+        return 3;
+    }
     return 0;
 }
 
