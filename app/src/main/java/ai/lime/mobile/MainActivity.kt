@@ -83,28 +83,13 @@ class MainActivity : Activity() {
     }
 
     private fun migrateLegacyModelPreference() {
-        val savedUrl = prefs.getString("model_url", "") ?: ""
-        val savedPath = prefs.getString("model_path", "") ?: ""
-        if (savedUrl.contains("1.5B", ignoreCase = true) ||
-            savedPath.contains("1.5b", ignoreCase = true)
-        ) {
-            prefs.edit()
-                .putString(
-                    "model_url",
-                    "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"
-                )
-                .putString(
-                    "model_sha256",
-                    "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d"
-                )
-                .remove("model_path")
-                .apply()
-            database.recordAction("ترقية النموذج الافتراضي إلى Qwen 3B", "OLD_MODEL_PRESERVED")
-        }
+        // Keep any model already downloaded by the user. Never clear model_path
+        // or silently replace a working model during app startup.
     }
 
     private fun buildHome() {
         val root = LinearLayout(this).apply {
+            fitsSystemWindows = true
             orientation = LinearLayout.VERTICAL
             layoutDirection = ViewGroup.LAYOUT_DIRECTION_RTL
             setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -331,15 +316,27 @@ class MainActivity : Activity() {
         detachFromParent(modelStatus)
         panel.addView(modelStatus, matchWrap())
         panel.addView(TextView(this).apply {
-            text = "النموذج المقترح: Qwen2.5 Instruct بحجم 3B، إصدار Q4_K_M (~2.1GB). يحتاج مساحة تخزين وذاكرة تشغيل كافية؛ الأداء الفعلي يعتمد على جهازك."
+            text = "النموذج المحلي الأخف: Qwen2.5 1.5B Instruct Q4_K_M (~1.12GB). أسرع في التنزيل وأقل استهلاكاً للذاكرة من 3B، لكنه ليس بمستوى ChatGPT."
             textSize = 12f
             setTextColor(Color.rgb(169, 187, 210))
             setPadding(0, dp(8), 0, dp(8))
         }, matchWrap())
+        panel.addView(Button(this).apply {
+            text = "اختيار النموذج الأخف 1.5B (موصى به للهاتف)"
+            setOnClickListener {
+                modelUrl.setText("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf")
+                modelSha256.setText("6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e")
+                prefs.edit()
+                    .putString("model_url", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf")
+                    .putString("model_sha256", "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e")
+                    .apply()
+                modelStatus.text = "تم اختيار النموذج الأخف. اضغط تنزيل النموذج للتحضير."
+            }
+        }, matchWrap())
         modelUrl.hint = "رابط GGUF (HTTPS)"
-        modelUrl.setText(prefs.getString("model_url", "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"))
+        modelUrl.setText(prefs.getString("model_url", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"))
         modelSha256.hint = "SHA-256"
-        modelSha256.setText(prefs.getString("model_sha256", "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d"))
+        modelSha256.setText(prefs.getString("model_sha256", "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"))
         detachFromParent(modelUrl)
         panel.addView(modelUrl, matchWrap())
         detachFromParent(modelSha256)
@@ -515,6 +512,15 @@ class MainActivity : Activity() {
         val modelPath = prefs.getString("model_path", null)
         if (modelPath.isNullOrBlank() || !java.io.File(modelPath).isFile) {
             modelStatus.text = "نزّل نموذج GGUF وتحقق من بصمته أولاً."
+            return
+        }
+        val modelFile = java.io.File(modelPath)
+        val memoryInfo = android.app.ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
+        val requiredFreeBytes = if (modelFile.length() > 1_500_000_000L) 2_000_000_000L else 1_200_000_000L
+        if (memoryInfo.availMem < requiredFreeBytes) {
+            modelStatus.text = "الذاكرة المتاحة حالياً غير كافية لتشغيل هذا النموذج بأمان. أغلق التطبيقات الأخرى أو اختر نموذج 1.5B الأخف. المتاح: " +
+                (memoryInfo.availMem / (1024L * 1024L)) + " MB."
             return
         }
         sharedRuntime?.let { existing ->
