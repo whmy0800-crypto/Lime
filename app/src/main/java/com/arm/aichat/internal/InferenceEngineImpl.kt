@@ -89,6 +89,9 @@ internal class InferenceEngineImpl private constructor(
     private external fun prepare(): Int
 
     @FastNative
+    private external fun lastNativeError(): String
+
+    @FastNative
     private external fun systemInfo(): String
 
     @FastNative
@@ -169,17 +172,26 @@ internal class InferenceEngineImpl private constructor(
                 _state.value = InferenceEngine.State.LoadingModel
                 val loadResult = load(pathToModel)
                 if (loadResult != 0) {
+                    val nativeDetail = runCatching { lastNativeError().trim() }.getOrDefault("")
                     throw IOException(
-                        "تعذر فتح ملف GGUF داخل محرك llama.cpp (رمز التحميل: $loadResult). " +
-                            "قد يكون الملف غير مكتمل، أو بصيغة غير مدعومة، أو تعذرت تهيئة الذاكرة. " +
-                            "لم يتم تأكيد سبب الفشل بعد."
+                        "تعذر فتح ملف GGUF داخل محرك llama.cpp (رمز التحميل: $loadResult)." +
+                            if (nativeDetail.isNotBlank()) "\\nتفاصيل المحرك: $nativeDetail"
+                            else "\\nلم يسجل المحرك تفاصيل إضافية؛ قد يكون السبب ذاكرة غير كافية أو ملفاً غير صالح."
                     )
                 }
                 val prepareResult = prepare()
                 if (prepareResult != 0) {
+                    val nativeDetail = runCatching { lastNativeError().trim() }.getOrDefault("")
+                    val phase = when (prepareResult) {
+                        1 -> "تعذر إنشاء سياق الذاكرة."
+                        2 -> "تعذر إنشاء قالب المحادثة."
+                        3 -> "تعذر إنشاء مولّد الرموز."
+                        else -> "فشلت مرحلة غير معروفة من التهيئة."
+                    }
                     throw IOException(
-                        "تم فتح ملف النموذج، لكن فشلت تهيئة ذاكرة التشغيل (رمز التهيئة: $prepareResult). " +
-                            "أغلق التطبيقات الأخرى ثم أعد المحاولة."
+                        "تم فتح ملف النموذج، لكن $phase (رمز التهيئة: $prepareResult)." +
+                            if (nativeDetail.isNotBlank()) "\\nتفاصيل المحرك: $nativeDetail"
+                            else "\\nأغلق التطبيقات الأخرى وأعد المحاولة."
                     )
                 }
                 Log.i(TAG, "Model loaded!")
