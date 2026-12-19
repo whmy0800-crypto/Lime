@@ -355,6 +355,10 @@ class MainActivity : Activity() {
         loadModelButton.setOnClickListener { startLocalModel() }
         detachFromParent(loadModelButton)
         panel.addView(loadModelButton, matchWrap())
+        panel.addView(Button(this).apply {
+            text = "إيقاف النموذج وتحرير الذاكرة"
+            setOnClickListener { unloadLocalModel() }
+        }, matchWrap())
         AlertDialog.Builder(this).setTitle("إدارة النموذج المحلي")
             .setView(panel).setNegativeButton("إغلاق", null).show()
     }
@@ -391,6 +395,8 @@ class MainActivity : Activity() {
     }
 
     private fun showSettingsPanel() {
+        // Never keep a previously typed API key visible when reopening settings.
+        remoteApiKey.text.clear()
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(4))
@@ -412,6 +418,12 @@ class MainActivity : Activity() {
                 database.recordAction("حفظ تعليمات المستخدم", "SUCCESS")
                 appendConversation("تم حفظ تعليماتك على الجهاز.")
             }
+        }, matchWrap())
+        panel.addView(TextView(this).apply {
+            text = "تنبيه: استخدام المزوّد السحابي قد يترتب عليه رسوم حسب مزوّد الخدمة. لا ترسل معلومات حساسة. عند اختيار السحابة يُرسل نص رسالتك الحالية فقط بعد موافقتك."
+            textSize = 12f
+            setTextColor(Color.rgb(255, 202, 125))
+            setPadding(0, dp(8), 0, dp(8))
         }, matchWrap())
         panel.addView(TextView(this).apply {
             text = "المزوّد السحابي (اختياري)"
@@ -470,12 +482,26 @@ class MainActivity : Activity() {
         panel.addView(Button(this).apply {
             text = "حذف مفتاح API المحفوظ"
             setOnClickListener {
-                ApiKeyVault(this@MainActivity).clear()
-                appendConversation("تم حذف مفتاح API المحفوظ.")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("تأكيد حذف المفتاح")
+                    .setMessage("سيُحذف مفتاح API المشفّر من هذا الجهاز. هل تريد المتابعة؟")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حذف") { _, _ ->
+                        ApiKeyVault(this@MainActivity).clear()
+                        remoteApiKey.text.clear()
+                        database.recordAction("حذف مفتاح API", "CLEARED")
+                        appendConversation("تم حذف مفتاح API المحفوظ.")
+                    }.show()
             }
         }, matchWrap())
+        val settingsScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(panel, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         AlertDialog.Builder(this).setTitle("الإعدادات والتعليمات")
-            .setView(panel).setNegativeButton("إغلاق", null).show()
+            .setView(settingsScroll).setNegativeButton("إغلاق", null).show()
     }
 
     private fun showApprovalsPanel() {
