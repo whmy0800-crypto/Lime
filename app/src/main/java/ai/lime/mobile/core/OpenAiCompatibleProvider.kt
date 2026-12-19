@@ -69,10 +69,11 @@ class OpenAiCompatibleProvider(
                     return@withContext AiProviderResult(false, "المزوّد رفض الطلب ($status): $detail")
                 }
                 connection!!.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                    lines.forEach { line ->
-                        if (!line.startsWith("data:")) return@forEach
+                    for (line in lines) {
+                        if (!line.startsWith("data:")) continue
                         val payload = line.removePrefix("data:").trim()
-                        if (payload.isEmpty() || payload == "[DONE]") return@forEach
+                        if (payload.isEmpty()) continue
+                        if (payload == "[DONE]") break
                         val root = JSONObject(payload)
                         val delta = root.optJSONArray("choices")
                             ?.optJSONObject(0)?.optJSONObject("delta")
