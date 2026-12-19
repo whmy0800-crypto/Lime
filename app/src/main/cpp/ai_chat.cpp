@@ -11,6 +11,7 @@
 #include "chat.h"
 #include "common.h"
 #include "llama.h"
+#include "ggml-backend.h"
 
 template<class T>
 static std::string join(const std::vector<T> &values, const std::string &delim) {
@@ -59,15 +60,49 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_init(JNIEnv *env, jobject /*unu
     // Set llama log handler to Android
     llama_log_set(aichat_capture_log, nullptr);
 
-    // Loading all CPU backend variants
-    const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, 0);
-    LOGi("Loading backends from %s", path_to_backend);
+    // Android packages the generic CPU plugin as libggml-cpu.so.
+    // ggml_backend_load_all_from_path() searches for variant names such as
+    // libggml-cpu-<variant>.so, so load the packaged generic plugin explicitly.
+    const auto *path_to_backend = env->GetStringUTFChars(nativeLibDir, nullptr);
+    const std::string cpu_backend_path = std::string(path_to_backend) + "/libggml-cpu.so";
+    LOGi("Loading CPU backend from %s", cpu_backend_path.c_str());
+
+    if (ggml_backend_reg_by_name("CPU") == nullptr) {
+        auto *cpu_backend = ggml_backend_load(cpu_backend_path.c_str());
+        if (cpu_backend == nullptr) {
+            const std::string message = "Failed to load CPU backend plugin: " + cpu_backend_path;
+            {
+                std::lock_guard<std::mutex> lock(g_native_error_mutex);
+                g_last_native_error = message;
+            }
+            LOGe("%s", message.c_str());
+            env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);
+            jclass exception_class = env->FindClass("java/lang/IllegalStateException");
+            if (exception_class != nullptr) {
+                env->ThrowNew(exception_class, message.c_str());
+            }
+            return;
+        }
+    }
+
+    // Load any additional backend variants that may be packaged alongside the app.
     ggml_backend_load_all_from_path(path_to_backend);
     env->ReleaseStringUTFChars(nativeLibDir, path_to_backend);
 
-    // Initialize backends
     llama_backend_init();
-    LOGi("Backend initiated; Log handler set.");
+    if (ggml_backend_reg_by_name("CPU") == nullptr) {
+        const char *message = "CPU backend is still unavailable after initialization.";
+        {
+            std::lock_guard<std::mutex> lock(g_native_error_mutex);
+            g_last_native_error = message;
+        }
+        jclass exception_class = env->FindClass("java/lang/IllegalStateException");
+        if (exception_class != nullptr) {
+            env->ThrowNew(exception_class, message);
+        }
+        return;
+    }
+    LOGi("CPU backend registered; backend initialization complete.");
 }
 
 extern "C"
