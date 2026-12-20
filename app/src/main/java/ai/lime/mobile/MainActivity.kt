@@ -81,6 +81,10 @@ class MainActivity : Activity() {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         migrateLegacyModelPreference()
         buildHome()
+        val savedModelPath = prefs.getString("model_path", null)
+        if (!savedModelPath.isNullOrBlank() && java.io.File(savedModelPath).isFile) {
+            startLocalModel()
+        }
     }
 
     private fun migrateLegacyModelPreference() {
@@ -534,11 +538,13 @@ class MainActivity : Activity() {
             if (existing.isModelReady()) {
                 modelRuntime = existing
                 modelStatus.text = "النموذج جاهز بالفعل."
+                modelBadge.text = "● النموذج جاهز"
                 return
             }
         }
         loadModelButton.isEnabled = false
         modelStatus.text = "جارٍ تهيئة محرك llama.cpp وتحميل النموذج... قد يستغرق ذلك بعض الوقت."
+        modelBadge.text = "● جارٍ تشغيل النموذج..."
         uiScope.launch {
             try {
                 val engine = sharedRuntime ?: LimeLlamaRuntime(applicationContext).also {
@@ -792,6 +798,16 @@ class MainActivity : Activity() {
             modelStatus.text = "أدخل بصمة SHA-256 صحيحة من مصدر النموذج."
             return
         }
+        val savedModelPath = prefs.getString("model_path", null)
+        val verifiedSha = prefs.getString("verified_model_sha256", null)
+        if (!savedModelPath.isNullOrBlank() && java.io.File(savedModelPath).isFile &&
+            verifiedSha.equals(checksum, ignoreCase = true)
+        ) {
+            modelStatus.text = "النموذج محمّل ومتحقق منه مسبقاً على هذا الجهاز، لا حاجة لتنزيله من جديد."
+            loadModelButton.isEnabled = true
+            startLocalModel()
+            return
+        }
 
         downloadModelButton.isEnabled = false
         modelStatus.text = "جارٍ تنزيل النموذج والتحقق من سلامته..."
@@ -816,6 +832,7 @@ class MainActivity : Activity() {
                     prefs.edit()
                         .putString("model_path", result.file.absolutePath)
                         .putString("model_sha256", result.sha256)
+                        .putString("verified_model_sha256", result.sha256)
                         .putString("model_status", statusText)
                         .apply()
                     modelStatus.text = statusText
