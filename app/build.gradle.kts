@@ -12,8 +12,8 @@ android {
         applicationId = "ai.lime.mobile"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -49,6 +49,12 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 }
 
