@@ -2,7 +2,7 @@ name: Build LIME AI APK
 
 on:
   push:
-    branches: [ main, lime-core-native-spike ]
+    branches: [ main, lime-core-native-spike, lime-research-pipeline, lime-first-prototype, lime-chat-redesign, lime-hybrid-validation ]
   workflow_dispatch:
 
 concurrency:
@@ -25,14 +25,74 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Use fixed debug signing key
+        run: |
+          mkdir -p ~/.android
+          echo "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" | base64 -d > ~/.android/debug.keystore
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android NDK and CMake
+        run: sdkmanager "ndk;29.0.13113456" "cmake;3.31.6"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      # GitHub-hosted Ubuntu runners already include the Android SDK.
-      - name: Build debug APK
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - name: Run unit tests before packaging
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            set +e
+            gradle --no-daemon testDebugUnitTest 2>&1 | tee /tmp/lime-gradle-tests.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if grep -Eqi '429|Too Many Requests|502|503|504|temporarily unavailable' /tmp/lime-gradle-tests.log && [ "$attempt" -lt 4 ]; then
+              echo "Temporary dependency/network failure; retry $attempt/4"
+              sleep $((attempt * 20))
+            else
+              exit "$status"
+            fi
+          done
+
+      - name: Compile native llama.cpp engine
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            set +e
+            gradle --no-daemon :app:externalNativeBuildDebug 2>&1 | tee /tmp/lime-gradle-native.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if grep -Eqi '429|Too Many Requests|502|503|504|temporarily unavailable' /tmp/lime-gradle-native.log && [ "$attempt" -lt 4 ]; then
+              echo "Temporary dependency/network failure; retry $attempt/4"
+              sleep $((attempt * 20))
+            else
+              exit "$status"
+            fi
+          done
+
+      - name: Assemble APK only after validation passes
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            set +e
+            gradle --no-daemon assembleDebug 2>&1 | tee /tmp/lime-gradle-apk.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then exit 0; fi
+            if grep -Eqi '429|Too Many Requests|502|503|504|temporarily unavailable' /tmp/lime-gradle-apk.log && [ "$attempt" -lt 4 ]; then
+              echo "Temporary dependency/network failure; retry $attempt/4"
+              sleep $((attempt * 20))
+            else
+              exit "$status"
+            fi
+          done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
